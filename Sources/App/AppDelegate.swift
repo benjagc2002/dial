@@ -9,6 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SnapshotExporter.run(into: dir)
             exit(0)
         }
+        if ProcessInfo.processInfo.arguments.contains("-diagnose") {
+            Diagnose.run()
+            return
+        }
         // Never NSApp.activate: the dial must not take focus from whatever the user is doing.
         let controller = DialController()
         self.controller = controller
