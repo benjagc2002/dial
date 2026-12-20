@@ -1,0 +1,268 @@
+import AppKit
+import Foundation
+import OSLog
+
+private let log = Logger(subsystem: "io.github.benjagc2002.dial", category: "faces")
+
+/// A face backed by a script in `~/.config/dial/faces/`.
+final class PluginProvider: FaceProvider, @unchecked Sendable {
+    let id: String
+    let file: PluginFile
+    let directory: URL
+    static let timeout: TimeInterval = 20
+
+    init(file: PluginFile, directory: URL) {
+        id = FaceCatalog.pluginPrefix + file.id
+        self.file = file
+        self.directory = directory
+    }
+
+    func interval() -> TimeInterval { file.interval }
+    func sample() async -> FaceData { await run(adjust: nil) }
+
+    func commit(adjust value: Double) async { _ = await run(adjust: value) }
+
+    func run(adjust: Double?) async -> FaceData {
+        let name = FaceCatalog.prettify(file.id)
+        let path = directory.appendingPathComponent(file.fileName).path
+        func failure(_ message: String) -> FaceData {
+            .unavailable(id: id, name: name, icon: "puzzlepiece.extension", colorHex: FaceColors.plugin, error: message)
+        }
+        guard FileManager.default.isExecutableFile(atPath: path) else {
+            return failure("“\(file.fileName)” is not executable. Run: chmod +x ~/.config/dial/faces/\(file.fileName)")
+        }
+        var env = ["DIAL_FACE_ID": file.id, "DIAL_APPEARANCE": "dark"]
+        if let adjust { env["DIAL_ADJUST"] = AdjustStepper.format(adjust) }
+        let out = await ProcessRunner.run(executable: path, environment: env, directory: directory, timeout: Self.timeout)
+        if !out.stderr.isEmpty {
+            log.notice("\(self.file.fileName, privacy: .public) stderr: \(String(decoding: out.stderr.suffix(400), as: UTF8.self), privacy: .public)")
+        }
+        guard out.launchError == nil, !out.timedOut else { return failure(out.errorText) }
+        switch PluginOutput.parse(out.stdout) {
+        case .success(let output):
+            return output.face(id: id, fallbackName: name)
+        case .failure(let error):
+            switch error {
+            case .empty: return failure(out.succeeded ? "The script printed nothing." : out.errorText)
+            case .notJSON: return failure("The output is not valid JSON.")
+            case .notObject: return failure("The output must be one JSON object.")
+            case .missingValue: return failure("The JSON has no “value”.")
+            }
+        }
+    }
+}
+
+/// Owns the config, the providers and the schedule that keeps `model.data` fresh. Hot-reloads `dial.json`
+/// and the plugin folder.
+@MainActor
+final class FaceStore {
+    let model: DialModel
+    let paths: DialPaths
+    let settings: DialSettings
+
+    let focus: FocusProvider
+    let music = MusicProvider()
+    private var builtins: [String: any FaceProvider] = [:]
+    private var providers: [String: any FaceProvider] = [:]
+    private var nextDue: [String: Date] = [:]
+    private var inFlight: Set<String> = []
+    private var timer: Timer?
+    private var watcher = ConfigWatcher()
+    private var reloadWork: DispatchWorkItem?
+
+    private(set) var warnings: [String] = []
+    private(set) var configError: String?
+
+    init(model: DialModel, paths: DialPaths = DialPaths(), settings: DialSettings = DialSettings()) {
+        self.model = model; self.paths = paths; self.settings = settings
+        focus = FocusProvider(settings: settings)
+    }
+
+    func start() {
+        reloadConfig()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+    }
+
+    // MARK: Config
+
+    func reloadConfig() {
+        paths.bootstrap()
+        let parsed: Result<DialConfig, ConfigError>
+        if let data = try? Data(contentsOf: paths.configFile) { parsed = DialConfig.parse(data) } else { parsed = .failure(.notJSON) }
+        var config: DialConfig
+        switch parsed {
+        case .success(let c):
+            config = c; configError = nil; warnings = c.warnings
+        case .failure(let error):
+            configError = switch error {
+            case .notJSON: "dial.json is not valid JSON"
+            case .missingFaces: "dial.json needs a \"faces\" array"
+            case .noFaces: "dial.json lists no faces"
+            }
+            log.error("\(self.configError ?? "", privacy: .public)")
+            // Keep what is on screen; on the very first load fall back to the default layout.
+            if !model.tree.nodes.isEmpty { watcher.rearm(paths: paths) { [weak self] in Task { @MainActor in self?.scheduleReload() } }; return }
+            guard case .success(let fallback) = DialConfig.parse(Data(DialConfig.defaultJSON.utf8)) else { return }
+            config = fallback; warnings = []
+        }
+        for w in warnings { log.notice("config: \(w, privacy: .public)") }
+
+        model.setTree(DialTree(nodes: config.nodes))
+        let plugins = scanPlugins()
+        var active: [String: any FaceProvider] = [:]
+        for id in config.allFaceIDs {
+            if let b = builtinProvider(id) { active[id] = b; continue }
+            if let name = FaceCatalog.pluginID(id), let file = plugins[name] {
+                if let existing = providers[id] as? PluginProvider, existing.file == file { active[id] = existing }
+                else { active[id] = PluginProvider(file: file, directory: paths.facesDirectory) }
+                continue
+            }
+            var placeholder = FaceCatalog.placeholder(id: id)
+            if let name = FaceCatalog.pluginID(id) {
+                placeholder.error = "No script named “\(name).<interval>.<ext>” in ~/.config/dial/faces/."
+            }
+            model.setFace(placeholder)
+        }
+        for id in model.data.keys where !config.allFaceIDs.contains(id) { model.data[id] = nil }
+        providers = active
+        nextDue = nextDue.filter { active[$0.key] != nil }
+        for id in active.keys where nextDue[id] == nil { nextDue[id] = Date() }
+        watcher.rearm(paths: paths) { [weak self] in Task { @MainActor in self?.scheduleReload() } }
+        tick()
+    }
+
+    private func scheduleReload() {
+        reloadWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in Task { @MainActor in self?.reloadConfig() } }
+        reloadWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+    }
+
+    private func scanPlugins() -> [String: PluginFile] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: paths.facesDirectory.path)) ?? []
+        var out: [String: PluginFile] = [:]
+        for name in names.sorted() {
+            guard let f = PluginFile.parse(fileName: name) else { continue }
+            var isDir: ObjCBool = false
+            FileManager.default.fileExists(atPath: paths.facesDirectory.appendingPathComponent(name).path, isDirectory: &isDir)
+            if !isDir.boolValue, out[f.id] == nil { out[f.id] = f }
+        }
+        return out
+    }
+
+    private func builtinProvider(_ id: String) -> (any FaceProvider)? {
+        guard FaceCatalog.isBuiltin(id) else { return nil }
+        if let p = builtins[id] { return p }
+        let p: any FaceProvider
+        switch id {
+        case "focus": p = focus
+        case "meeting": p = MeetingProvider()
+        case "music": p = music
+        case "battery": p = BatteryProvider()
+        case "cpu": p = CPUProvider()
+        case "memory": p = MemoryProvider()
+        default: p = DiskProvider()
+        }
+        builtins[id] = p
+        return p
+    }
+
+    // MARK: Schedule
+
+    private func tick() {
+        let now = Date()
+        for (id, provider) in providers where !inFlight.contains(id) && (nextDue[id] ?? now) <= now {
+            sample(id, provider)
+        }
+    }
+
+    private func sample(_ id: String, _ provider: any FaceProvider) {
+        inFlight.insert(id)
+        Task { [weak self] in
+            let face = await provider.sample()
+            await MainActor.run {
+                guard let self else { return }
+                self.inFlight.remove(id)
+                guard self.providers[id] != nil else { return }
+                self.model.setFace(face)
+                self.nextDue[id] = Date().addingTimeInterval(provider.interval())
+            }
+        }
+    }
+
+    func refreshAll() {
+        let now = Date()
+        for id in providers.keys { nextDue[id] = now }
+        tick()
+    }
+
+    func refresh(_ id: String) {
+        guard let p = providers[id] else { return }
+        nextDue[id] = Date()
+        if !inFlight.contains(id) { sample(id, p) }
+    }
+
+    // MARK: Actions
+
+    func commitAdjust(faceID: String, value: Double) {
+        guard let provider = providers[faceID] else { return }
+        Task { [weak self] in
+            await provider.commit(adjust: value)
+            await MainActor.run { self?.refresh(faceID) }
+        }
+    }
+
+    func run(_ action: FaceAction) {
+        switch action {
+        case .url(let text):
+            if let url = URL(string: text) ?? URL(string: text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "") {
+                NSWorkspace.shared.open(url)
+            }
+        case .shortcut(let name):
+            Task.detached { _ = await ProcessRunner.run(executable: "/usr/bin/shortcuts", arguments: ["run", name], timeout: 120) }
+        case .command(let command):
+            Task.detached { _ = await ProcessRunner.run(executable: "/bin/sh", arguments: ["-c", command], timeout: 120) }
+        case .dial(let what):
+            runInternal(what)
+        }
+    }
+
+    /// `dial://<what>`: refresh, focus/start, focus/stop, music/playpause.
+    func runInternal(_ what: String) {
+        switch what.lowercased() {
+        case "refresh": refreshAll()
+        case "reload": reloadConfig()
+        case "focus/stop": focus.stop(); refresh("focus")
+        case "focus/start": focus.start(minutes: focus.lastMinutes); refresh("focus")
+        case "music/playpause":
+            Task { [weak self] in
+                await self?.music.playPause()
+                await MainActor.run { self?.refresh("music") }
+            }
+        default: log.notice("unknown dial:// action \(what, privacy: .public)")
+        }
+    }
+}
+
+/// Watches `~/.config/dial/` (config replaced atomically), the config file itself (edited in place) and
+/// `faces/` (plugins added or removed), and reports changes.
+final class ConfigWatcher {
+    private var sources: [DispatchSourceFileSystemObject] = []
+
+    func rearm(paths: DialPaths, onChange: @escaping @Sendable () -> Void) {
+        sources.forEach { $0.cancel() }
+        sources = []
+        for url in [paths.directory, paths.facesDirectory, paths.configFile] {
+            let fd = open(url.path, O_EVTONLY)
+            guard fd >= 0 else { continue }
+            let source = DispatchSource.makeFileSystemObjectSource(
+                fileDescriptor: fd, eventMask: [.write, .delete, .rename, .extend], queue: .main)
+            source.setEventHandler(handler: onChange)
+            source.setCancelHandler { close(fd) }
+            source.resume()
+            sources.append(source)
+        }
+    }
+}
