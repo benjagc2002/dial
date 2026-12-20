@@ -77,6 +77,8 @@ struct FaceData: Equatable, Sendable, Identifiable {
     var name: String
     /// SF Symbol name.
     var icon: String
+    /// Absolute path of a custom PNG/PDF icon drawn as a template instead of `icon` (falls back to it on failure).
+    var iconImage: String?
     /// Accent colour (sRGB hex): icon, ring, bubble accent.
     var colorHex: UInt32
     /// Big text in the readout, e.g. "76%".
@@ -103,12 +105,12 @@ struct FaceData: Equatable, Sendable, Identifiable {
          ring: Double? = nil, alert: Bool = false, detail: [DetailRow] = [], action: FaceAction? = nil,
          actionLabel: String? = nil, adjust: AdjustSpec? = nil, group: GroupInfo? = nil,
          bubbleTitle: String? = nil, bubbleSubtitle: String? = nil, error: String? = nil,
-         adjustHint: String? = nil) {
+         adjustHint: String? = nil, iconImage: String? = nil) {
         self.id = id; self.name = name; self.icon = icon; self.colorHex = colorHex; self.value = value
         self.caption = caption; self.ring = ring; self.alert = alert; self.detail = detail; self.action = action
         self.actionLabel = actionLabel; self.adjust = adjust; self.group = group
         self.bubbleTitle = bubbleTitle; self.bubbleSubtitle = bubbleSubtitle; self.error = error
-        self.adjustHint = adjustHint
+        self.adjustHint = adjustHint; self.iconImage = iconImage
     }
 
     var isGroup: Bool { group != nil }

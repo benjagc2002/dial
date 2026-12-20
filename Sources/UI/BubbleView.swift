@@ -22,7 +22,7 @@ struct BubbleView: View {
         let tint = Palette.face(face)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                FaceGlyph(symbol: face.icon, size: 11, weight: .semibold).foregroundStyle(tint)
+                FaceGlyph(symbol: face.icon, imagePath: face.iconImage, size: 11, weight: .semibold).foregroundStyle(tint)
                 Text(face.name.uppercased())
                     .font(.system(size: 9.5, weight: .semibold)).tracking(0.6)
                     .foregroundStyle(Palette.inactive)

@@ -115,6 +115,7 @@ JSON
 | `caption` | string | Small label under it. |
 | `ring` | 0…1 | Progress ring around the icon. |
 | `icon` | string | An [SF Symbol](https://developer.apple.com/sf-symbols/) name (unknown names fall back to a dashed circle). |
+| `iconImage` | string | Your own icon: a `.png` or `.pdf` (absolute, `~/…`, or relative to the faces folder). Drawn as a template, tinted with the face colour like an SF Symbol, on the rim, in the ring and in the bubble. Use black on transparent; if it cannot be loaded, `icon` is used. |
 | `color` | `"#rrggbb"` | Accent colour of the face. |
 | `alert` | bool | Shows the attention dot (and marks its group). |
 | `detail` | `[{label, value}]` | Rows in the bubble. |

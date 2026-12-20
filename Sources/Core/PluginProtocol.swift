@@ -13,6 +13,8 @@ struct PluginOutput: Equatable, Sendable {
     var caption: String?
     var ring: Double?
     var icon: String?
+    /// Raw `iconImage` as printed by the script (not yet resolved against the faces directory).
+    var iconImage: String?
     var colorHex: UInt32?
     var alert: Bool
     var detail: [DetailRow]
@@ -49,19 +51,21 @@ struct PluginOutput: Equatable, Sendable {
         }
         return .success(PluginOutput(
             value: value, caption: string(dict["caption"]), ring: ring, icon: string(dict["icon"]),
+            iconImage: string(dict["iconImage"]).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 },
             colorHex: string(dict["color"]).flatMap(HexColor.parse), alert: (dict["alert"] as? Bool) ?? false,
             detail: rows, open: string(dict["open"]), openLabel: string(dict["openLabel"]), adjust: adjust,
             title: string(dict["title"]), subtitle: string(dict["subtitle"])))
     }
 
     /// The face a plugin with this id shows.
-    func face(id: String, fallbackName: String) -> FaceData {
+    func face(id: String, fallbackName: String, facesDirectory: URL? = nil) -> FaceData {
         let name = title ?? fallbackName
         return FaceData(id: id, name: name, icon: icon ?? "puzzlepiece.extension",
                         colorHex: colorHex ?? FaceColors.plugin, value: value,
                         caption: caption ?? fallbackName, ring: ring, alert: alert, detail: detail,
                         action: FaceAction.parse(open), actionLabel: openLabel, adjust: adjust,
-                        bubbleTitle: title, bubbleSubtitle: subtitle)
+                        bubbleTitle: title, bubbleSubtitle: subtitle,
+                        iconImage: IconImagePath.resolve(iconImage, relativeTo: facesDirectory))
     }
 
     private static func string(_ any: Any?) -> String? {
@@ -116,5 +120,20 @@ struct PluginFile: Equatable, Sendable {
             return PluginFile(id: parts[0], interval: interval, fileName: fileName)
         }
         return PluginFile(id: parts[0], interval: defaultInterval, fileName: fileName)
+    }
+}
+
+/// Resolves a plugin's `iconImage` to an absolute file path.
+enum IconImagePath {
+    /// `~` expands to the home folder; an absolute path stays as is; anything else is relative to the faces
+    /// directory (nil directory → the path cannot be resolved). Blank → nil. Only `.png` and `.pdf` are accepted.
+    static func resolve(_ raw: String?, relativeTo directory: URL?) -> String? {
+        guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        let expanded = (text as NSString).expandingTildeInPath
+        let ext = (expanded as NSString).pathExtension.lowercased()
+        guard ext == "png" || ext == "pdf" else { return nil }
+        if expanded.hasPrefix("/") { return URL(fileURLWithPath: expanded).standardizedFileURL.path }
+        guard let directory else { return nil }
+        return directory.appendingPathComponent(expanded).standardizedFileURL.path
     }
 }

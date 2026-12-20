@@ -49,6 +49,9 @@ Any executable; interval like `10s`, `5m`, `1h`. It prints one JSON object to st
   "adjust": { "value": 25, "min": 5, "max": 90, "step": 5, "unit": "min" } }
 ```
 - Only `value` is required. `icon` is an SF Symbol name. `ring` 0…1.
+- `iconImage` (optional): path to a PNG or PDF (absolute, `~/…`, or relative to the faces directory) drawn as a
+  template image — tinted with the face colour exactly like the SF Symbol — on the rim, in the ring centre and
+  in the bubble header. If the file is missing or not an image, `icon` is used instead.
 - Adjust: Dial re-runs the plugin with env `DIAL_ADJUST=<new value>` on commit, then refreshes.
 - Env passed: `DIAL_FACE_ID`, `DIAL_APPEARANCE`. Timeout 20 s; stderr is logged; bad JSON →
   face shows "—" and the bubble shows the error.

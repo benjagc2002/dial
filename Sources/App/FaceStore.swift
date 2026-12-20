@@ -40,7 +40,7 @@ final class PluginProvider: FaceProvider, @unchecked Sendable {
         guard out.launchError == nil, !out.timedOut else { return failure(out.errorText) }
         switch PluginOutput.parse(out.stdout) {
         case .success(let output):
-            return output.face(id: id, fallbackName: name)
+            return output.face(id: id, fallbackName: name, facesDirectory: directory)
         case .failure(let error):
             switch error {
             case .empty: return failure(out.succeeded ? "The script printed nothing." : out.errorText)

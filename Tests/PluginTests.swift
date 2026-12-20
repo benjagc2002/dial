@@ -69,6 +69,32 @@ final class PluginTests: XCTestCase {
 
     // MARK: File names
 
+    func testIconImageIsParsedAndResolved() throws {
+        let dir = URL(fileURLWithPath: "/tmp/dial-faces", isDirectory: true)
+        let out = try parse(#"{"value":"1","icon":"star","iconImage":"mark.pdf"}"#).get()
+        XCTAssertEqual(out.iconImage, "mark.pdf")
+        let face = out.face(id: "plugin:x", fallbackName: "X", facesDirectory: dir)
+        XCTAssertEqual(face.iconImage, "/tmp/dial-faces/mark.pdf")
+        XCTAssertEqual(face.icon, "star")   // the symbol stays as the fallback
+        XCTAssertNil(try parse(#"{"value":"1"}"#).get().face(id: "plugin:x", fallbackName: "X").iconImage)
+        XCTAssertNil(try parse(#"{"value":"1","iconImage":"  "}"#).get().iconImage)
+    }
+
+    func testIconImagePathResolution() {
+        let dir = URL(fileURLWithPath: "/home/u/.config/dial/faces", isDirectory: true)
+        XCTAssertEqual(IconImagePath.resolve("a.png", relativeTo: dir), "/home/u/.config/dial/faces/a.png")
+        XCTAssertEqual(IconImagePath.resolve("sub/a.PDF", relativeTo: dir), "/home/u/.config/dial/faces/sub/a.PDF")
+        XCTAssertEqual(IconImagePath.resolve("../a.png", relativeTo: dir), "/home/u/.config/dial/a.png")
+        XCTAssertEqual(IconImagePath.resolve("/opt/icons/a.png", relativeTo: dir), "/opt/icons/a.png")
+        XCTAssertEqual(IconImagePath.resolve("~/a.png", relativeTo: dir), NSHomeDirectory() + "/a.png")
+        XCTAssertNil(IconImagePath.resolve("a.jpg", relativeTo: dir))
+        XCTAssertNil(IconImagePath.resolve("a", relativeTo: dir))
+        XCTAssertNil(IconImagePath.resolve("", relativeTo: dir))
+        XCTAssertNil(IconImagePath.resolve(nil, relativeTo: dir))
+        XCTAssertNil(IconImagePath.resolve("a.png", relativeTo: nil))
+        XCTAssertEqual(IconImagePath.resolve("/x/a.png", relativeTo: nil), "/x/a.png")
+    }
+
     func testIntervals() {
         XCTAssertEqual(PluginFile.parseInterval("10s"), 10)
         XCTAssertEqual(PluginFile.parseInterval("5m"), 300)

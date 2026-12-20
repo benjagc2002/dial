@@ -206,7 +206,7 @@ struct RimGlyph: View {
     var body: some View {
         let tint = Palette.face(face)
         ZStack(alignment: .topTrailing) {
-            FaceGlyph(symbol: face.icon, size: 15 + 4 * prox)
+            FaceGlyph(symbol: face.icon, imagePath: face.iconImage, size: 15 + 4 * prox)
                 .foregroundStyle(prox > 0.5 ? tint : Color(hex: 0x8A8F99))
                 .opacity(0.5 + 0.5 * prox)
                 .frame(width: 26, height: 26)
@@ -261,7 +261,7 @@ struct Readout: View {
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.white)
                 } else {
-                    FaceGlyph(symbol: face.icon, size: 16)
+                    FaceGlyph(symbol: face.icon, imagePath: face.iconImage, size: 16)
                         .foregroundStyle(tint)
                 }
             }
