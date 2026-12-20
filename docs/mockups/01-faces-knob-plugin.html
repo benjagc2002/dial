@@ -1,0 +1,161 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  .wrap { display:flex; flex-direction:column; gap:22px; }
+  .scene { display:flex; flex-direction:column; gap:8px; }
+  .cap { font-size:13px; color: var(--muted-foreground, #9a9a9a); }
+  .cap b { color: var(--foreground, #eee); font-weight:600; }
+  .desk { position:relative; height:330px; border-radius: var(--radius, 12px); overflow:hidden;
+          background: radial-gradient(120% 140% at 0% 0%, #2c4f86 0%, #1b2f55 55%, #131d36 100%); }
+  .bezel { position:absolute; right:0; top:0; bottom:0; width:14px; background:#000; }
+  svg.dial { position:absolute; right:0; top:50%; transform:translateY(-50%); overflow:visible; }
+  .lbl { font-family: -apple-system, "SF Pro Display", system-ui; fill:#fff; }
+  .bubble { position:absolute; background:#000; color:#fff; border-radius:18px; padding:14px 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size:13px; line-height:1.35; }
+  .bubble .t { font-size:15px; font-weight:600; margin-bottom:2px; }
+  .bubble .m { color:#9aa3b2; }
+  .bubble .row { display:flex; justify-content:space-between; gap:18px; padding:5px 0; border-top:1px solid #1c1c1f; }
+  .bubble .row:first-of-type { border-top:none; }
+  .btn { display:inline-block; margin-top:10px; background:#3d7bfd; color:#fff; border-radius:9px; padding:6px 12px; font-weight:600; font-size:12.5px; }
+  .pill { position:absolute; background:rgba(0,0,0,.85); color:#fff; border-radius:999px; padding:6px 11px; font-size:12px; font-weight:600; display:flex; gap:6px; align-items:center; }
+  kbd { font-family: inherit; background:#26262b; border:1px solid #3a3a40; border-bottom-width:2px; border-radius:5px; padding:0 5px; font-size:11.5px; }
+  .code { position:absolute; left:18px; bottom:18px; width:214px; background:rgba(8,10,16,.88); border:1px solid rgba(255,255,255,.08);
+          border-radius:12px; padding:12px 14px; font: 11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color:#cfd6e4; }
+  .code .f { color:#8fb4ff; margin-bottom:6px; font-weight:600; }
+  .code .c { color:#6b7487; }
+  .code .k { color:#f5c26b; }
+  .code .s { color:#9ee2a6; }
+</style></head>
+<body><div class="wrap">
+
+<!-- ESCENA 1 -->
+<div class="scene">
+  <div class="cap"><b>1 · Reposo.</b> Seis caras en la perilla del borde. La activa (a la izquierda) muestra su dato: aquí, Foco.</div>
+  <div class="desk">
+    <div class="bezel"></div>
+    <svg class="dial" width="230" height="330" viewBox="0 0 230 330">
+      <defs>
+        <radialGradient id="g1" cx="80%" cy="50%" r="80%"><stop offset="0" stop-color="#1b1830"/><stop offset=".7" stop-color="#07070a"/><stop offset="1" stop-color="#000"/></radialGradient>
+      </defs>
+      <!-- cuerpo con filetes cóncavos -->
+      <path d="M230,0 L230,330 L216,330 C216,300 200,292 175,288 A123,123 0 0 1 175,42 C200,38 216,30 216,0 Z" fill="url(#g1)"/>
+      <!-- caras en el arco -->
+      <g fill="none" stroke="#8a8f99" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <!-- calendario (arriba) -->
+        <g transform="translate(118,62)"><rect x="-10" y="-9" width="20" height="18" rx="4"/><path d="M-10,-3 H10 M-5,-12 V-6 M5,-12 V-6"/></g>
+        <!-- música -->
+        <g transform="translate(76,104)"><path d="M-4,8 V-9 L9,-11 V5"/><circle cx="-7" cy="8" r="3.5"/><circle cx="6" cy="5" r="3.5"/></g>
+        <!-- batería -->
+        <g transform="translate(76,226)"><rect x="-11" y="-6" width="20" height="12" rx="3"/><path d="M12,-2 V2"/><rect x="-8" y="-3" width="11" height="6" rx="1" fill="#8a8f99" stroke="none"/></g>
+        <!-- disco -->
+        <g transform="translate(118,268)"><rect x="-11" y="-7" width="22" height="14" rx="4"/><path d="M-5,2 H-3 M0,2 H2 M5,2 H7"/></g>
+        <!-- github (plugin) -->
+        <g transform="translate(176,284)"><circle r="8"/><path d="M-3,8 V4 M3,8 V4"/></g>
+      </g>
+      <!-- cara activa: foco (izquierda) -->
+      <rect x="51" y="163" width="7" height="3" rx="1.5" fill="#fff"/>
+      <g transform="translate(78,165)" fill="none" stroke="#ff9f43" stroke-width="2.2" stroke-linecap="round"><circle r="10"/><path d="M0,-5 V0 L4,3 M-3,-14 H3"/></g>
+      <!-- lectura -->
+      <g transform="translate(172,140)">
+        <circle r="36" fill="none" stroke="#2a2a30" stroke-width="6"/>
+        <circle r="36" fill="none" stroke="#ff9f43" stroke-width="6" stroke-linecap="round" stroke-dasharray="226" stroke-dashoffset="62" transform="rotate(-90)"/>
+        <circle r="26" fill="#111115"/>
+        <g fill="none" stroke="#ff9f43" stroke-width="2" stroke-linecap="round"><circle r="8"/><path d="M0,-4 V0 L3,2"/></g>
+      </g>
+      <text class="lbl" x="172" y="205" text-anchor="middle" font-size="27" font-weight="700">18:12</text>
+      <text class="lbl" x="172" y="224" text-anchor="middle" font-size="11" fill="#8a8f99" style="fill:#8a8f99">FOCO</text>
+    </svg>
+  </div>
+</div>
+
+<!-- ESCENA 2 -->
+<div class="scene">
+  <div class="cap"><b>2 · La perilla.</b> Con <kbd>⌥</kbd> + scroll se ajusta la cara activa en vez de girar: minutos, volumen, brillo. Cada muesca da un toque háptico.</div>
+  <div class="desk">
+    <div class="bezel"></div>
+    <div class="pill" style="right:250px; top:150px"><kbd>⌥</kbd> ajustando · 5 min por muesca</div>
+    <svg class="dial" width="230" height="330" viewBox="0 0 230 330">
+      <defs>
+        <radialGradient id="g2" cx="80%" cy="50%" r="80%"><stop offset="0" stop-color="#2a1d12"/><stop offset=".7" stop-color="#07070a"/><stop offset="1" stop-color="#000"/></radialGradient>
+      </defs>
+      <path d="M230,0 L230,330 L216,330 C216,300 200,292 175,288 A123,123 0 0 1 175,42 C200,38 216,30 216,0 Z" fill="url(#g2)"/>
+      <!-- escala de muescas -->
+      <g stroke="#3a3a42" stroke-width="2" stroke-linecap="round" transform="translate(175,165)">
+        <g id="ticks"></g>
+      </g>
+      <g transform="translate(175,165)" stroke-linecap="round">
+        <path d="M-118,0 A118,118 0 0 1 -59,-102" fill="none" stroke="#ff9f43" stroke-width="4"/>
+        <path d="M-59,-102 A118,118 0 0 1 0,-118" fill="none" stroke="#2e2e35" stroke-width="4"/>
+        <path d="M-118,0 A118,118 0 0 0 0,118" fill="none" stroke="#2e2e35" stroke-width="4"/>
+        <circle cx="-59" cy="-102" r="7" fill="#fff"/>
+      </g>
+      <text class="lbl" x="160" y="168" text-anchor="middle" font-size="44" font-weight="700">40</text>
+      <text class="lbl" x="160" y="190" text-anchor="middle" font-size="12" style="fill:#ff9f43" font-weight="600">MIN DE FOCO</text>
+      <text class="lbl" x="160" y="228" text-anchor="middle" font-size="11" style="fill:#8a8f99">suelta ⌥ para empezar</text>
+    </svg>
+  </div>
+</div>
+
+<!-- ESCENA 3 -->
+<div class="scene">
+  <div class="cap"><b>3 · Burbuja + acción.</b> Al detenerse en una cara se abre el detalle; un clic corre su acción (URL, Atajo de Apple o comando). La cara de GitHub es un plugin: un script de 6 líneas.</div>
+  <div class="desk">
+    <div class="bezel"></div>
+    <div class="code">
+      <div class="f">faces/github-prs.5m.sh</div>
+<span class="c">#!/bin/sh  # cualquier lenguaje</span><br>
+n=$(gh pr list -S review-requested:@me | wc -l)<br>
+echo "{<span class="k">\"value\"</span>:$n,<br>
+&nbsp;<span class="k">\"caption\"</span>:<span class="s">\"PRs\"</span>,<br>
+&nbsp;<span class="k">\"icon\"</span>:<span class="s">\"arrow.triangle.pull\"</span>,<br>
+&nbsp;<span class="k">\"alert\"</span>:$([ $n -gt 0 ] &amp;&amp; echo true || echo false),<br>
+&nbsp;<span class="k">\"open\"</span>:<span class="s">\"github.com/pulls\"</span>}"
+    </div>
+    <div class="bubble" style="right:240px; top:40px; width:188px">
+      <div class="t">Diseño semanal</div>
+      <div class="m">en 12 min · Meet</div>
+      <div style="margin-top:8px">
+        <div class="row"><span>Después</span><span class="m">15:30 1:1 Ana</span></div>
+        <div class="row"><span>Libre</span><span class="m">desde 16:00</span></div>
+      </div>
+      <span class="btn">Unirse ⏎</span>
+    </div>
+    <svg class="dial" width="230" height="330" viewBox="0 0 230 330">
+      <defs>
+        <radialGradient id="g3" cx="80%" cy="50%" r="80%"><stop offset="0" stop-color="#14213d"/><stop offset=".7" stop-color="#07070a"/><stop offset="1" stop-color="#000"/></radialGradient>
+      </defs>
+      <path d="M230,0 L230,330 L216,330 C216,300 200,292 175,288 A123,123 0 0 1 175,42 C200,38 216,30 216,0 Z" fill="url(#g3)"/>
+      <g fill="none" stroke="#8a8f99" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <g transform="translate(118,62)"><circle r="10"/><path d="M0,-5 V0 L4,3"/></g>
+        <g transform="translate(76,104)"><path d="M-4,8 V-9 L9,-11 V5"/><circle cx="-7" cy="8" r="3.5"/><circle cx="6" cy="5" r="3.5"/></g>
+        <g transform="translate(76,226)"><rect x="-11" y="-6" width="20" height="12" rx="3"/><path d="M12,-2 V2"/></g>
+        <g transform="translate(118,268)"><rect x="-11" y="-7" width="22" height="14" rx="4"/></g>
+      </g>
+      <!-- github con alerta -->
+      <g transform="translate(176,284)" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round"><circle r="8"/><path d="M-3,8 V4 M3,8 V4"/></g>
+      <circle cx="186" cy="275" r="4" fill="#a78bfa"/>
+      <!-- activa: reunión -->
+      <rect x="51" y="163" width="7" height="3" rx="1.5" fill="#fff"/>
+      <g transform="translate(78,165)" fill="none" stroke="#3d7bfd" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="-10" y="-9" width="20" height="18" rx="4"/><path d="M-10,-3 H10 M-5,-12 V-6 M5,-12 V-6"/></g>
+      <g transform="translate(172,140)">
+        <circle r="36" fill="none" stroke="#2a2a30" stroke-width="6"/>
+        <circle r="36" fill="none" stroke="#3d7bfd" stroke-width="6" stroke-linecap="round" stroke-dasharray="226" stroke-dashoffset="180" transform="rotate(-90)"/>
+        <circle r="26" fill="#111115"/>
+        <g fill="none" stroke="#3d7bfd" stroke-width="2" stroke-linecap="round"><rect x="-8" y="-7" width="16" height="14" rx="3"/><path d="M-8,-2 H8"/></g>
+      </g>
+      <text class="lbl" x="172" y="205" text-anchor="middle" font-size="27" font-weight="700">12m</text>
+      <text class="lbl" x="172" y="224" text-anchor="middle" font-size="11" style="fill:#8a8f99">REUNIÓN</text>
+    </svg>
+  </div>
+</div>
+
+</div>
+<script>
+  const g=document.getElementById('ticks'); let s='';
+  for(let a=90;a<=270;a+=7.5){const r=a*Math.PI/180, x1=Math.cos(r)*128, y1=-Math.sin(r)*128, x2=Math.cos(r)*134, y2=-Math.sin(r)*134;
+    s+=`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;}
+  g.innerHTML=s;
+</script>
+</body></html>

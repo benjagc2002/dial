@@ -1,0 +1,123 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  .wrap { display:flex; flex-direction:column; gap:22px; }
+  .scene { display:flex; flex-direction:column; gap:8px; }
+  .cap { font-size:13px; color: var(--muted-foreground, #9a9a9a); }
+  .cap b { color: var(--foreground, #eee); font-weight:600; }
+  .desk { position:relative; height:330px; border-radius: var(--radius, 12px); overflow:hidden;
+          background: radial-gradient(120% 140% at 0% 0%, #2c4f86 0%, #1b2f55 55%, #131d36 100%); }
+  .bezel { position:absolute; right:0; top:0; bottom:0; width:14px; background:#000; }
+  svg.dial { position:absolute; right:0; top:50%; transform:translateY(-50%); overflow:visible; }
+  .lbl { font-family: -apple-system, "SF Pro Display", system-ui; fill:#fff; }
+  .bubble { position:absolute; background:#000; color:#fff; border-radius:18px; padding:14px 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size:13px; line-height:1.35; }
+  .bubble .t { font-size:15px; font-weight:600; margin-bottom:2px; }
+  .bubble .m { color:#9aa3b2; }
+  .bubble .row { display:flex; justify-content:space-between; gap:18px; padding:5px 0; border-top:1px solid #1c1c1f; }
+  .bubble .row:first-of-type { border-top:none; }
+  .btn { display:inline-block; margin-top:10px; background:#3d7bfd; color:#fff; border-radius:9px; padding:6px 12px; font-weight:600; font-size:12.5px; }
+  .pill { position:absolute; background:rgba(0,0,0,.85); color:#fff; border-radius:999px; padding:6px 11px; font-size:12px; font-weight:600; display:flex; gap:6px; align-items:center; }
+  kbd { font-family: inherit; background:#26262b; border:1px solid #3a3a40; border-bottom-width:2px; border-radius:5px; padding:0 5px; font-size:11.5px; }
+  .code { position:absolute; left:18px; bottom:18px; width:214px; background:rgba(8,10,16,.88); border:1px solid rgba(255,255,255,.08);
+          border-radius:12px; padding:12px 14px; font: 11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color:#cfd6e4; }
+  .code .f { color:#8fb4ff; margin-bottom:6px; font-weight:600; }
+  .code .c { color:#6b7487; }
+  .code .k { color:#f5c26b; }
+  .code .s { color:#9ee2a6; }
+</style></head>
+<body><div class="wrap">
+<!-- GRUPO: raíz -->
+<div class="scene">
+  <div class="cap"><b>4 · Grupos (sub-elementos).</b> En la raíz, «Sistema» es una sola cara que resume a sus hijas: el anillo muestra el peor estado y el punto amarillo avisa que algo pide atención. Clic para entrar.</div>
+  <div class="desk">
+    <div class="bezel"></div>
+    <svg class="dial" width="230" height="330" viewBox="0 0 230 330">
+      <defs><radialGradient id="h1" cx="80%" cy="50%" r="80%"><stop offset="0" stop-color="#16261c"/><stop offset=".7" stop-color="#07070a"/><stop offset="1" stop-color="#000"/></radialGradient></defs>
+      <path d="M230,0 L230,330 L216,330 C216,300 200,292 175,288 A123,123 0 0 1 175,42 C200,38 216,30 216,0 Z" fill="url(#h1)"/>
+      <g fill="none" stroke="#8a8f99" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <g transform="translate(118,62)"><circle r="10"/><path d="M0,-5 V0 L4,3"/></g>
+        <g transform="translate(76,104)"><rect x="-10" y="-9" width="20" height="18" rx="4"/><path d="M-10,-3 H10"/></g>
+        <g transform="translate(76,226)"><path d="M-4,8 V-9 L9,-11 V5"/><circle cx="-7" cy="8" r="3.5"/><circle cx="6" cy="5" r="3.5"/></g>
+        <!-- grupo Trabajo (carpeta) -->
+        <g transform="translate(118,268)"><path d="M-11,-7 H-3 L0,-4 H11 V8 H-11 Z"/></g>
+      </g>
+      <!-- activa: grupo Sistema -->
+      <rect x="51" y="163" width="7" height="3" rx="1.5" fill="#fff"/>
+      <g transform="translate(78,165)" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="-11" y="-11" width="9" height="9" rx="2.5"/><rect x="2" y="-11" width="9" height="9" rx="2.5"/><rect x="-11" y="2" width="9" height="9" rx="2.5"/><rect x="2" y="2" width="9" height="9" rx="2.5"/>
+      </g>
+      <circle cx="92" cy="152" r="4" fill="#facc15"/>
+      <g transform="translate(172,140)">
+        <circle r="36" fill="none" stroke="#2a2a30" stroke-width="6"/>
+        <!-- 4 segmentos: 3 verdes, 1 amarillo -->
+        <g transform="rotate(-90)" fill="none" stroke-width="6" stroke-linecap="round">
+          <circle r="36" stroke="#4ade80" stroke-dasharray="48 178" stroke-dashoffset="0"/>
+          <circle r="36" stroke="#4ade80" stroke-dasharray="48 178" stroke-dashoffset="-56.5"/>
+          <circle r="36" stroke="#4ade80" stroke-dasharray="48 178" stroke-dashoffset="-113"/>
+          <circle r="36" stroke="#facc15" stroke-dasharray="48 178" stroke-dashoffset="-169.5"/>
+        </g>
+        <circle r="26" fill="#111115"/>
+        <text class="lbl" y="6" text-anchor="middle" font-size="17" font-weight="700">4</text>
+      </g>
+      <text class="lbl" x="172" y="205" text-anchor="middle" font-size="20" font-weight="700">1 aviso</text>
+      <text class="lbl" x="172" y="224" text-anchor="middle" font-size="11" style="fill:#8a8f99">SISTEMA ›</text>
+    </svg>
+  </div>
+</div>
+
+<!-- GRUPO: dentro -->
+<div class="scene">
+  <div class="cap"><b>5 · Dentro del grupo.</b> La perilla gira entre las hijas; arriba queda la flecha para volver (también con <kbd>esc</kbd>, clic en la flecha o al alejar el puntero). Así la raíz nunca pasa de 5–6 caras.</div>
+  <div class="desk">
+    <div class="bezel"></div>
+    <div class="pill" style="right:250px; top:24px">Sistema&nbsp;›&nbsp;Batería</div>
+    <svg class="dial" width="230" height="330" viewBox="0 0 230 330">
+      <defs><radialGradient id="h2" cx="80%" cy="50%" r="80%"><stop offset="0" stop-color="#2a2410"/><stop offset=".7" stop-color="#07070a"/><stop offset="1" stop-color="#000"/></radialGradient></defs>
+      <path d="M230,0 L230,330 L216,330 C216,300 200,292 175,288 A123,123 0 0 1 175,42 C200,38 216,30 216,0 Z" fill="url(#h2)"/>
+      <!-- volver -->
+      <g transform="translate(150,56)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle r="12" fill="#1c1c22" stroke="#3a3a42"/><path d="M3,-5 L-3,0 L3,5"/></g>
+      <g fill="none" stroke="#8a8f99" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <!-- cpu -->
+        <g transform="translate(86,100)"><rect x="-8" y="-8" width="16" height="16" rx="3"/><path d="M-4,-12 V-8 M4,-12 V-8 M-4,8 V12 M4,8 V12 M-12,-4 H-8 M-12,4 H-8 M8,-4 H12 M8,4 H12"/></g>
+        <!-- ram -->
+        <g transform="translate(76,226)"><rect x="-12" y="-6" width="24" height="12" rx="2"/><path d="M-6,-2 V2 M0,-2 V2 M6,-2 V2"/></g>
+        <!-- disco -->
+        <g transform="translate(118,268)"><rect x="-11" y="-7" width="22" height="14" rx="4"/><path d="M-5,2 H-3 M0,2 H2 M5,2 H7"/></g>
+      </g>
+      <!-- activa: batería con aviso -->
+      <rect x="51" y="163" width="7" height="3" rx="1.5" fill="#fff"/>
+      <g transform="translate(78,165)" fill="none" stroke="#facc15" stroke-width="2.2" stroke-linecap="round"><rect x="-11" y="-6" width="20" height="12" rx="3"/><path d="M12,-2 V2"/><rect x="-8" y="-3" width="3" height="6" rx="1" fill="#facc15" stroke="none"/></g>
+      <g transform="translate(172,140)">
+        <circle r="36" fill="none" stroke="#2a2a30" stroke-width="6"/>
+        <circle r="36" fill="none" stroke="#facc15" stroke-width="6" stroke-linecap="round" stroke-dasharray="226" stroke-dashoffset="185" transform="rotate(-90)"/>
+        <circle r="26" fill="#111115"/>
+        <g fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round"><rect x="-9" y="-5" width="16" height="10" rx="2.5"/><path d="M9,-2 V2"/></g>
+      </g>
+      <text class="lbl" x="172" y="205" text-anchor="middle" font-size="27" font-weight="700">18%</text>
+      <text class="lbl" x="172" y="224" text-anchor="middle" font-size="11" style="fill:#8a8f99">BATERÍA · 40 MIN</text>
+    </svg>
+  </div>
+</div>
+
+<!-- CONFIG -->
+<div class="scene">
+  <div class="cap"><b>6 · Se arma con un archivo.</b> Las caras sueltas y los grupos se declaran en <code>~/.config/dial/dial.json</code>; también desde Ajustes, arrastrando.</div>
+  <div class="desk" style="height:auto; background:transparent; border:1px solid var(--border,#333)">
+    <div class="code" style="position:static; width:auto; margin:0; border:none; background:transparent">
+{<br>
+&nbsp;<span class="k">"faces"</span>: [<br>
+&nbsp;&nbsp;<span class="s">"focus"</span>, <span class="s">"meeting"</span>, <span class="s">"music"</span>,<br>
+&nbsp;&nbsp;{ <span class="k">"group"</span>: <span class="s">"System"</span>, <span class="k">"icon"</span>: <span class="s">"square.grid.2x2"</span>,<br>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">"faces"</span>: [<span class="s">"battery"</span>, <span class="s">"cpu"</span>, <span class="s">"memory"</span>, <span class="s">"disk"</span>] },<br>
+&nbsp;&nbsp;{ <span class="k">"group"</span>: <span class="s">"Work"</span>, <span class="k">"icon"</span>: <span class="s">"folder"</span>,<br>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">"faces"</span>: [<span class="s">"plugin:github-prs"</span>, <span class="s">"plugin:ci"</span>] }<br>
+&nbsp;]<br>
+}
+    </div>
+  </div>
+</div>
+
+</div></body></html>
