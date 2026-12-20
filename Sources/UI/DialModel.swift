@@ -42,6 +42,8 @@ final class DialModel: ObservableObject {
     var pulseProgressOverride: Double?
     /// Snapshots only: draw the dial this far open (0…1) instead of following `hovering`.
     @Published var openProgress: Double?
+    /// Snapshots only: draw the knob view this far in (0…1) instead of following `adjusting`.
+    @Published var adjustProgress: Double?
 
     /// Content scale used by hit testing: the open dial is drawn at 1:1.
     var scale: CGFloat { 1 }

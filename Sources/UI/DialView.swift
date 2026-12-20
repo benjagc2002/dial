@@ -19,7 +19,7 @@ struct DialView: View {
 
     var body: some View {
         DialBody(open: model.openProgress ?? (model.hovering ? 1 : 0), position: model.position, blend: model.blend,
-                 adjustMix: model.adjusting ? 1 : 0, faces: model.faces, previous: model.previous,
+                 adjustMix: model.adjustProgress ?? (model.adjusting ? 1 : 0), faces: model.faces, previous: model.previous,
                  direction: model.levelDirection, inGroup: model.nav.inGroup, adjust: model.adjustSession,
                  pressedFace: model.pressedFace, motion: model.motion, pulse: model.pulse,
                  pulseOverride: model.pulseProgressOverride)

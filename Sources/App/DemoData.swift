@@ -1,0 +1,69 @@
+import Foundation
+
+/// Synthetic faces for `-snapshot` (never real data).
+enum DemoData {
+    static func faces() -> [String: FaceData] {
+        func e(_ id: String) -> FaceCatalog.Entry { FaceCatalog.entry(id)! }
+        var out: [String: FaceData] = [:]
+
+        var focus = FaceData(id: "focus", name: "Focus", icon: e("focus").icon, colorHex: e("focus").colorHex,
+                             value: "18:12", caption: "Focus · 25 min", ring: 0.72,
+                             detail: [DetailRow(label: "Started with", value: "25 min"), DetailRow(label: "Ends at", value: "3:42 PM")],
+                             action: .dial("focus/stop"), actionLabel: "Stop timer",
+                             adjust: AdjustSpec(value: 25, min: 5, max: 90, step: 5, unit: "min"),
+                             bubbleTitle: "Focus session", bubbleSubtitle: "18 min left")
+        focus.adjustHint = "release ⌥ to start"
+        out["focus"] = focus
+
+        out["meeting"] = FaceData(id: "meeting", name: "Meeting", icon: e("meeting").icon, colorHex: e("meeting").colorHex,
+                                  value: "12m", caption: "Meeting", ring: 0.8,
+                                  detail: [DetailRow(label: "After", value: "3:30 PM 1:1 Ana"), DetailRow(label: "Free", value: "from 4:00 PM")],
+                                  action: .url("https://meet.google.com/abc-defg-hij"), actionLabel: "Join",
+                                  bubbleTitle: "Weekly design", bubbleSubtitle: "in 12 min · Meet")
+
+        out["music"] = FaceData(id: "music", name: "Music", icon: e("music").icon, colorHex: e("music").colorHex,
+                                value: "Playing", caption: "Midnight City", ring: 0.42,
+                                detail: [DetailRow(label: "Volume", value: "45%")],
+                                action: .dial("music/playpause"), actionLabel: "Pause",
+                                adjust: AdjustSpec(value: 45, min: 0, max: 100, step: 5, unit: "%"),
+                                bubbleTitle: "Midnight City", bubbleSubtitle: "M83 · Music")
+
+        out["battery"] = FaceData(id: "battery", name: "Battery", icon: "battery.25percent", colorHex: FaceColors.alert,
+                                  value: "18%", caption: "Battery · 40 min", ring: 0.18, alert: true,
+                                  detail: [DetailRow(label: "Source", value: "Battery"), DetailRow(label: "Time left", value: "40 min")],
+                                  action: FaceAction.parse("x-apple.systempreferences:com.apple.Battery-Settings.extension"),
+                                  actionLabel: "Battery settings", bubbleSubtitle: "Running low")
+        out["cpu"] = FaceData(id: "cpu", name: "CPU", icon: e("cpu").icon, colorHex: e("cpu").colorHex,
+                              value: "24%", caption: "CPU load", ring: 0.24,
+                              detail: [DetailRow(label: "Cores", value: "10")],
+                              action: FaceAction.parse("cmd:open -a 'Activity Monitor'"), actionLabel: "Activity Monitor")
+        out["memory"] = FaceData(id: "memory", name: "Memory", icon: e("memory").icon, colorHex: e("memory").colorHex,
+                                 value: "61%", caption: "Memory in use", ring: 0.61,
+                                 detail: [DetailRow(label: "In use", value: "10 GB"), DetailRow(label: "Installed", value: "16 GB")],
+                                 action: FaceAction.parse("cmd:open -a 'Activity Monitor'"), actionLabel: "Activity Monitor")
+        out["disk"] = FaceData(id: "disk", name: "Disk", icon: e("disk").icon, colorHex: e("disk").colorHex,
+                               value: "412 GB", caption: "Free on this Mac", ring: 0.55,
+                               detail: [DetailRow(label: "Used", value: "506 GB"), DetailRow(label: "Total", value: "918 GB")],
+                               action: FaceAction.parse("x-apple.systempreferences:com.apple.settings.Storage"), actionLabel: "Storage settings")
+        out["plugin:github-prs"] = FaceData(id: "plugin:github-prs", name: "GitHub PRs", icon: "arrow.triangle.pull",
+                                            colorHex: 0xA78BFA, value: "3", caption: "PRs", ring: 0.4, alert: true,
+                                            detail: [DetailRow(label: "Waiting", value: "2 days"), DetailRow(label: "Oldest", value: "fix-login")],
+                                            action: FaceAction.parse("https://github.com/pulls"))
+        out["plugin:ci"] = FaceData(id: "plugin:ci", name: "CI", icon: "checkmark.seal", colorHex: 0x4ADE80,
+                                    value: "Green", caption: "main", ring: 1,
+                                    detail: [DetailRow(label: "Last run", value: "4 min ago")],
+                                    action: FaceAction.parse("https://github.com/actions"))
+        return out
+    }
+
+    /// Root of the "rest" scene: six faces, Focus in the middle.
+    static let restTree = DialTree(nodes: ["meeting", "music", "focus", "battery", "disk", "plugin:github-prs"].map { .face($0) })
+
+    /// Root with two groups: System (one child needs attention) and Work.
+    static let groupTree = DialTree(nodes: [
+        .face("focus"), .face("meeting"),
+        .group(GroupSpec(name: "System", icon: "square.grid.2x2", colorHex: nil, faces: ["cpu", "battery", "memory", "disk"])),
+        .face("music"),
+        .group(GroupSpec(name: "Work", icon: "folder", colorHex: nil, faces: ["plugin:github-prs", "plugin:ci"])),
+    ])
+}
