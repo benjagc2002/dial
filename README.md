@@ -1,0 +1,168 @@
+# Dial
+
+A rotary knob that lives on the right edge of your Mac's screen. Every face is a piece of live information or a control — battery, your next meeting, a focus timer, anything a script can print — and you turn between them with a two-finger scroll. No Dock icon, no menu bar item, and it never steals focus.
+
+Built with Swift 6 and SwiftUI. macOS 14+. No Electron, no third-party dependencies, no analytics.
+
+<p align="center"><img src="docs/dial.gif" width="420" alt="Dial: rotate, hold ⌥ to set a focus timer, enter a group, go back"></p>
+
+> **Status: v0.1.** Build from source for now (see [Install](#install)); there is no signed release yet.
+
+## How it works
+
+The dial rests as a hairline nub on the bezel. Point at the edge and it springs open into a black bulge joined to the screen with concave fillets, like the notch. Faces sit on an inner arc; the one pointing straight left is **active** and shows its ring, value and caption.
+
+| You do | It does |
+| --- | --- |
+| Point at the edge | Springs open from the nub. Moving away closes it. |
+| Two-finger scroll / wheel | Rotates between faces, snaps with a spring, one haptic tick per detent. |
+| **⌥ + scroll** | The *knob*: adjusts the active face (minutes, volume…) instead of rotating — only for faces that declare `adjust`. A pill reads "⌥ adjusting · 5 min per step"; releasing ⌥ commits (the focus timer starts). |
+| Stop on a face, or click it | A bubble opens to the left with the face's details and an action button. |
+| Click the button (or ⏎) | Runs the face's `open`: a URL, an Apple Shortcut or a shell command. |
+| Click a *group* | Enters it (see below). Click the back chevron, press esc, scroll past the first/last child, or move the pointer away to go back. |
+| Right-click | Refresh, Edit config…, Open faces folder, Reload, Vertical position, Quit. |
+
+A face with `alert: true` shows a breathing dot on its icon; a group shows a dot if any child alerts. Reduce Motion is respected everywhere.
+
+| The knob | A bubble with an action | A group |
+| :---: | :---: | :---: |
+| <img src="docs/knob.png" width="230" alt="Hold ⌥ and scroll to set the focus minutes"> | <img src="docs/bubble.png" width="230" alt="Bubble with details and a Join button"> | <img src="docs/group.png" width="230" alt="System group: one ring segment per child, a dot for the alert"> |
+
+### Groups
+
+A group is one face at the root that holds up to a handful of child faces, so the root can stay small (aim for six or fewer). Its icon sits on the arc; its ring has **one segment per child**, coloured by that child's state (normal / alert / unavailable); its value is the child count, or "N alerts". Entering a group animates the arc to the children and puts a back chevron at the top. The breadcrumb pill shows where you are:
+
+<p align="center"><img src="docs/group-inside.png" width="260" alt="Inside the System group, on the Battery face"></p>
+
+v0.1 supports one level: groups cannot contain groups.
+
+## Install
+
+Build from source (macOS 14+, Xcode 16+, [XcodeGen](https://github.com/yonaskolb/XcodeGen)):
+
+```sh
+brew install xcodegen
+git clone <this repository> dial && cd dial
+xcodegen generate
+xcodebuild -project Dial.xcodeproj -scheme Dial -configuration Release -derivedDataPath build/dd build
+open build/dd/Build/Products/Release/Dial.app      # or move it to /Applications
+```
+
+Run the tests:
+
+```sh
+xcodebuild -project Dial.xcodeproj -scheme Dial -destination 'platform=macOS' test
+```
+
+If ad-hoc signing fails on your machine, set `DEVELOPMENT_TEAM` in `project.yml` and pass `-allowProvisioningUpdates`.
+
+Dial is intentionally **not sandboxed**: it runs your plugin scripts and reads `~/.config/dial/`. macOS asks for permission only when a face needs it (Calendar for `meeting`, Automation for `music`).
+
+## Configuration
+
+`~/.config/dial/dial.json`, created with these defaults on first launch and **hot-reloaded** when you save it (a broken edit is ignored and flagged in the right-click menu; the previous layout stays):
+
+```json
+{
+  "faces": [
+    "focus", "meeting", "music",
+    { "group": "System", "icon": "square.grid.2x2", "faces": ["battery", "cpu", "memory", "disk"] },
+    { "group": "Work", "icon": "folder", "color": "#a78bfa", "faces": ["plugin:github-prs", "plugin:ci-status"] }
+  ]
+}
+```
+
+- A string is a face: a built-in id, or `plugin:<id>` for a script in `~/.config/dial/faces/`.
+- An object with `group` is a group: `icon` is an SF Symbol name, `color` (optional) a hex colour, `faces` its children.
+- Set `DIAL_CONFIG_DIR` to use another folder (handy for trying things out).
+
+### Built-in faces
+
+| id | Shows | ⌥ + scroll | Action |
+| --- | --- | --- | --- |
+| `focus` | Focus timer countdown | minutes, 5…90 in steps of 5; releasing ⌥ starts it | Stop timer |
+| `meeting` | Countdown to your next calendar event (EventKit) | — | Join the Meet / Zoom / Teams link found in the event, or open Calendar |
+| `music` | Music or Spotify: what is playing | system volume | Play / pause |
+| `battery` | Percentage and time left (IOKit) | — | Battery settings |
+| `cpu` | CPU load | — | Activity Monitor |
+| `memory` | Memory in use | — | Activity Monitor |
+| `disk` | Free space on `/` | — | Storage settings |
+
+Colour appears only on data: each built-in has one accent, and a low battery or disk turns it yellow.
+
+## Plugins
+
+A plugin is **any executable** in `~/.config/dial/faces/` named `<id>.<interval>.<ext>`, for example `github-prs.5m.sh`. The interval is a number and `s`, `m`, `h` or `d` (`10s`, `5m`, `1h`; at least 1 s; without one the script runs every minute). Dial runs it and reads **one JSON object from stdout**:
+
+```sh
+#!/bin/sh
+# ~/.config/dial/faces/hello.10s.sh   (chmod +x it, then add "plugin:hello" to dial.json)
+cat <<JSON
+{
+  "value": "$(date +%H:%M)",
+  "caption": "Clock",
+  "icon": "clock",
+  "color": "#5ac8fa",
+  "detail": [ { "label": "Date", "value": "$(date '+%a %d %b')" } ],
+  "open": "cmd:open -a Calendar"
+}
+JSON
+```
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `value` | string or number | **Required.** The big text next to the active face. |
+| `caption` | string | Small label under it. |
+| `ring` | 0…1 | Progress ring around the icon. |
+| `icon` | string | An [SF Symbol](https://developer.apple.com/sf-symbols/) name (unknown names fall back to a dashed circle). |
+| `color` | `"#rrggbb"` | Accent colour of the face. |
+| `alert` | bool | Shows the attention dot (and marks its group). |
+| `detail` | `[{label, value}]` | Rows in the bubble. |
+| `open` | string | What the bubble's button does: an `https://…` URL (a bare `github.com/pulls` gets `https://`), `shortcut://<name>` (runs an Apple Shortcut), `cmd:<shell command>`, or `dial://<action>`. |
+| `adjust` | `{value, min, max, step, unit}` | Makes the face adjustable with ⌥ + scroll. |
+| `title`, `subtitle`, `openLabel` | string | Optional: the bubble's headline and muted line, and the button text. |
+
+**Adjusting.** If a plugin declares `adjust`, releasing ⌥ re-runs the script with `DIAL_ADJUST=<new value>` in its environment, then refreshes it:
+
+```sh
+if [ -n "$DIAL_ADJUST" ]; then
+  osascript -e "set volume output volume $DIAL_ADJUST"    # apply the value the user dialled in
+fi
+```
+
+**Environment**: `DIAL_FACE_ID` (the id from the file name) and `DIAL_APPEARANCE` (`dark` — the dial is always black). `PATH` includes `/opt/homebrew/bin` and `/usr/local/bin`.
+**Limits**: 20 s timeout; stderr is logged (Console, subsystem `io.github.benjagc2002.dial`); invalid JSON, a non-zero exit or a missing `+x` shows the face as "—" and puts the reason in its bubble.
+
+Ready-made examples are in [`examples/faces/`](examples/faces): `hello` (no dependencies), `github-prs` and `ci-status` (need the GitHub CLI), and `weather` (wttr.in). Copy one, `chmod +x`, and add it to `dial.json`.
+
+To check a setup without drawing anything, run `Dial.app/Contents/MacOS/Dial -diagnose`: it loads your config, runs every plugin and the safe built-ins once, and prints what each returned.
+
+## `dial://` URLs
+
+`open -g dial://refresh` refreshes every face. `dial://reload`, `dial://focus/start`, `dial://focus/stop` and `dial://music/playpause` also work, so Shortcuts, Raycast or a script can drive the dial.
+
+## Keyboard
+
+⏎ (run the bubble's action / enter the group) and esc (leave the group / close the bubble) are read through a global key monitor, which macOS only delivers if you grant Dial **Accessibility** access. Everything works without it using the pointer.
+
+## Privacy
+
+- Dial itself makes **no network requests** and collects nothing. Calendar events, the now-playing track and system stats stay on your Mac.
+- The only network traffic is whatever **your plugins** do (the bundled `github-prs`, `ci-status` and `weather` examples call GitHub and wttr.in; each says so in its header).
+- Plugins run with your user's permissions and are never sandboxed: only install scripts you have read.
+
+## Development
+
+```
+Sources/Core   pure logic, unit-tested: geometry, rotation, config and plugin parsing, group summary,
+               adjust stepping, the enter/back navigation state machine, built-in maths
+Sources/UI     SwiftUI: dial surface, rim glyphs, readout, knob scale, bubble, pills
+Sources/App    AppKit panels, pointer and scroll handling, face store, built-in faces, plugin runner
+examples/      sample plugins           docs/mockups   the original design mockups
+```
+
+`Dial.app/Contents/MacOS/Dial -snapshot <dir>` renders every scene offscreen with demo data (add `-frames` for the animation frames); `tools/make-gif.sh` turns them into `docs/dial.gif`. See [DESIGN.md](DESIGN.md) for the full v0.1 design and its non-goals (nested groups, a plugin gallery, xbar compatibility and a settings UI come later).
+
+## License
+
+MIT License. See [LICENSE](LICENSE) for details.
