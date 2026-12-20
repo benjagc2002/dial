@@ -11,7 +11,7 @@ final class GroupTests: XCTestCase {
     func testQuietGroupShowsChildCount() {
         let g = GroupSummary.make(spec, children: (0..<4).map { face("f\($0)") })
         XCTAssertEqual(g.value, "4")
-        XCTAssertEqual(g.caption, "SYSTEM ›")
+        XCTAssertEqual(g.caption, "System ›")
         XCTAssertFalse(g.alert)
         XCTAssertEqual(g.group?.segments, [.normal, .normal, .normal, .normal])
         XCTAssertEqual(g.colorHex, FaceColors.group)

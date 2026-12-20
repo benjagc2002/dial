@@ -25,8 +25,8 @@ enum DialRotation {
     static func stepDegrees(count: Int) -> Double {
         switch count {
         case ..<6: return 40
-        case 6: return 28
-        default: return 26
+        case 6: return 24
+        default: return 22
         }
     }
 

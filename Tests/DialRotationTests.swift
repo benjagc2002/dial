@@ -97,8 +97,8 @@ final class DialRotationTests: XCTestCase {
 
     func testStepAndVisibleSlotsScaleWithCount() {
         XCTAssertEqual(DialRotation.stepDegrees(count: 4), 40)
-        XCTAssertEqual(DialRotation.stepDegrees(count: 6), 28)
-        XCTAssertEqual(DialRotation.stepDegrees(count: 9), 26)
+        XCTAssertEqual(DialRotation.stepDegrees(count: 6), 24)
+        XCTAssertEqual(DialRotation.stepDegrees(count: 9), 22)
         XCTAssertEqual(DialRotation.visibleSlots(count: 4), 4)
         XCTAssertEqual(DialRotation.visibleSlots(count: 12), 7)
         XCTAssertEqual(DialRotation.lowestOffset(count: 4), -1.5)

@@ -17,7 +17,7 @@ enum GroupSummary {
         }
         return FaceData(id: "group:\(spec.name)", name: spec.name, icon: spec.icon,
                         colorHex: spec.colorHex ?? FaceColors.group, value: value,
-                        caption: spec.name.uppercased() + " ›", ring: nil, alert: alerts > 0,
+                        caption: spec.name + " ›", ring: nil, alert: alerts > 0,
                         detail: children.map { DetailRow(label: $0.name, value: $0.value) },
                         group: GroupInfo(segments: segments))
     }

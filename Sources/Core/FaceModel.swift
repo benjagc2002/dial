@@ -96,15 +96,19 @@ struct FaceData: Equatable, Sendable, Identifiable {
     var bubbleSubtitle: String?
     /// Parse/launch error shown in the bubble.
     var error: String?
+    /// Hint under the knob while adjusting ("release ⌥ to start"); nil → "release ⌥ to apply".
+    var adjustHint: String?
 
     init(id: String, name: String, icon: String, colorHex: UInt32, value: String, caption: String = "",
          ring: Double? = nil, alert: Bool = false, detail: [DetailRow] = [], action: FaceAction? = nil,
          actionLabel: String? = nil, adjust: AdjustSpec? = nil, group: GroupInfo? = nil,
-         bubbleTitle: String? = nil, bubbleSubtitle: String? = nil, error: String? = nil) {
+         bubbleTitle: String? = nil, bubbleSubtitle: String? = nil, error: String? = nil,
+         adjustHint: String? = nil) {
         self.id = id; self.name = name; self.icon = icon; self.colorHex = colorHex; self.value = value
         self.caption = caption; self.ring = ring; self.alert = alert; self.detail = detail; self.action = action
         self.actionLabel = actionLabel; self.adjust = adjust; self.group = group
         self.bubbleTitle = bubbleTitle; self.bubbleSubtitle = bubbleSubtitle; self.error = error
+        self.adjustHint = adjustHint
     }
 
     var isGroup: Bool { group != nil }
@@ -113,7 +117,7 @@ struct FaceData: Equatable, Sendable, Identifiable {
     /// Placeholder while a face has no data yet or its source failed.
     static func unavailable(id: String, name: String, icon: String = "questionmark.circle",
                             colorHex: UInt32 = FaceColors.gray, error: String? = nil) -> FaceData {
-        FaceData(id: id, name: name, icon: icon, colorHex: colorHex, value: "—", caption: name.uppercased(),
+        FaceData(id: id, name: name, icon: icon, colorHex: colorHex, value: "—", caption: name,
                  error: error)
     }
 }

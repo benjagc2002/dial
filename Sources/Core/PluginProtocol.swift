@@ -59,7 +59,7 @@ struct PluginOutput: Equatable, Sendable {
         let name = title ?? fallbackName
         return FaceData(id: id, name: name, icon: icon ?? "puzzlepiece.extension",
                         colorHex: colorHex ?? FaceColors.plugin, value: value,
-                        caption: (caption ?? fallbackName).uppercased(), ring: ring, alert: alert, detail: detail,
+                        caption: caption ?? fallbackName, ring: ring, alert: alert, detail: detail,
                         action: FaceAction.parse(open), actionLabel: openLabel, adjust: adjust,
                         bubbleTitle: title, bubbleSubtitle: subtitle)
     }

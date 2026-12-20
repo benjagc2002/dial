@@ -76,6 +76,18 @@ final class BuiltinTests: XCTestCase {
         XCTAssertNil(BuiltinMath.parseNowPlaying("Music\tdancing\tT\tA\t1\t2"))
     }
 
+    func testMusicAnswerWithAndWithoutAPlayer() {
+        let both = BuiltinMath.parseMusic("45\tMusic\tplaying\tSong A\tArtist B\t10\t100\n")
+        XCTAssertEqual(both.volume, 45)
+        XCTAssertEqual(both.nowPlaying?.title, "Song A")
+        let none = BuiltinMath.parseMusic("45\n")
+        XCTAssertEqual(none.volume, 45)
+        XCTAssertNil(none.nowPlaying)
+        let junk = BuiltinMath.parseMusic("")
+        XCTAssertNil(junk.volume)
+        XCTAssertNil(junk.nowPlaying)
+    }
+
     func testSystemNumbers() {
         XCTAssertEqual(BuiltinMath.cpuLoad(busyDelta: 30, totalDelta: 120), 0.25)
         XCTAssertEqual(BuiltinMath.cpuLoad(busyDelta: 5, totalDelta: 0), 0)

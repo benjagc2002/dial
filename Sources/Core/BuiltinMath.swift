@@ -72,6 +72,15 @@ enum BuiltinMath {
                           duration: Double(parts[5].replacingOccurrences(of: ",", with: ".")) ?? 0, app: parts[0])
     }
 
+    /// Parses the script's whole answer: `volume` then, when a player is running, its now-playing fields,
+    /// all tab-separated (`volume⇥app⇥state⇥title⇥artist⇥position⇥duration`).
+    static func parseMusic(_ output: String) -> (volume: Int?, nowPlaying: NowPlaying?) {
+        let text = output.trimmingCharacters(in: .newlines)
+        guard let tab = text.firstIndex(of: "\t") else { return (Int(text.trimmingCharacters(in: .whitespaces)), nil) }
+        let volume = Int(text[..<tab].trimmingCharacters(in: .whitespaces))
+        return (volume, parseNowPlaying(String(text[text.index(after: tab)...])))
+    }
+
     // MARK: Battery
 
     /// "40 min", "2 h 5 min" remaining; nil when macOS has no estimate (-1) yet.

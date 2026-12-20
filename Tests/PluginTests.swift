@@ -20,7 +20,7 @@ final class PluginTests: XCTestCase {
         XCTAssertEqual(out.adjust?.unit, "min")
         let face = out.face(id: "plugin:github-prs", fallbackName: "Github Prs")
         XCTAssertEqual(face.icon, "arrow.triangle.pull")
-        XCTAssertEqual(face.caption, "PRS")
+        XCTAssertEqual(face.caption, "PRs")
         XCTAssertEqual(face.action, .url("https://github.com/pulls"))
         XCTAssertTrue(face.alert)
     }
