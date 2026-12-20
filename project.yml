@@ -1,0 +1,80 @@
+name: Dial
+options:
+  bundleIdPrefix: io.github.benjagc2002
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_HARDENED_RUNTIME: YES
+
+targets:
+  Dial:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+        excludes:
+          - "App/Info.plist"
+          - "App/Dial.entitlements"
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleName: Dial
+        CFBundleDisplayName: Dial
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSUIElement: true
+        EdgeKitReservesRightEdge: true
+        LSMinimumSystemVersion: "14.0"
+        NSHumanReadableCopyright: "MIT License"
+        NSCalendarsFullAccessUsageDescription: "Dial shows your next meeting and its join link. Events never leave your Mac."
+        NSAppleEventsUsageDescription: "Dial asks Music or Spotify what is playing and lets you play/pause."
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.benjagc2002.dial
+            CFBundleURLSchemes: [dial]
+    entitlements:
+      path: Sources/App/Dial.entitlements
+      properties:
+        com.apple.security.personal-information.calendars: true
+        com.apple.security.automation.apple-events: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.benjagc2002.dial
+        PRODUCT_NAME: Dial
+        # Deliberately NOT sandboxed: Dial runs your plugin scripts and reads ~/.config/dial.
+        ENABLE_APP_SANDBOX: NO
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+
+  DialTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Sources/Core
+      - path: Tests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.benjagc2002.dial.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+
+schemes:
+  Dial:
+    build:
+      targets:
+        Dial: all
+        DialTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - DialTests
