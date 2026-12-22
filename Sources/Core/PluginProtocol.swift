@@ -23,6 +23,8 @@ struct PluginOutput: Equatable, Sendable {
     var adjust: AdjustSpec?
     var title: String?
     var subtitle: String?
+    /// What clicking the middle of the dial does: `open`, or an action the script answers.
+    var click: String?
     var card: [CardBlock] = []
     /// What was wrong with the card, for `-diagnose` and the log.
     var warnings: [String] = []
@@ -59,7 +61,18 @@ struct PluginOutput: Equatable, Sendable {
             colorHex: string(dict["color"]).flatMap(HexColor.parse), alert: (dict["alert"] as? Bool) ?? false,
             detail: rows, open: string(dict["open"]), openLabel: string(dict["openLabel"]), adjust: adjust,
             title: string(dict["title"]), subtitle: string(dict["subtitle"]),
+            click: string(dict["click"]).flatMap { $0.isEmpty ? nil : $0 },
             card: card.blocks, warnings: card.warnings))
+    }
+
+    /// Where the JSON breaks, for whoever has to fix the script.
+    static func explainInvalidJSON(_ data: Data) -> String {
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        var why = "The output is not valid JSON."
+        do { _ = try JSONSerialization.jsonObject(with: Data(text.utf8)) } catch {
+            if let detail = (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String { why += " \(detail)" }
+        }
+        return why + "\nIt printed: \(text.prefix(240))\(text.count > 240 ? "…" : "")"
     }
 
     /// The face a plugin with this id shows.
@@ -71,6 +84,7 @@ struct PluginOutput: Equatable, Sendable {
                         action: FaceAction.parse(open), actionLabel: openLabel, adjust: adjust,
                         headline: title, subheadline: subtitle,
                         iconImage: IconImagePath.resolve(iconImage, relativeTo: facesDirectory))
+        face.click = click == "open" ? face.action.map(BlockAction.open) : click.map(BlockAction.script)
         face.card = card; face.warnings = warnings
         return face
     }

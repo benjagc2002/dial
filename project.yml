@@ -10,7 +10,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_HARDENED_RUNTIME: YES
 
@@ -48,6 +48,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.benjagc2002.dial
         PRODUCT_NAME: Dial
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Deliberately NOT sandboxed: Dial runs your plugin scripts and reads ~/.config/dial.
         ENABLE_APP_SANDBOX: NO
         CODE_SIGN_STYLE: Automatic

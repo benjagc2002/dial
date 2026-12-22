@@ -55,11 +55,12 @@ struct DialConfig: Equatable, Sendable {
     static let rootSoftLimit = 6
     static let defaultIcon = "folder"
 
-    /// Written on first launch when no file exists.
+    /// Written on first launch when no file exists. Only faces that need no permission: Music and Meeting are turned on
+    /// in the welcome window, which is when macOS asks.
     static let defaultJSON = """
     {
       "faces": [
-        "focus", "meeting", "music",
+        "focus",
         { "group": "System", "icon": "square.grid.2x2", "faces": ["battery", "cpu", "memory", "disk"] }
       ]
     }
@@ -91,7 +92,7 @@ struct DialConfig: Equatable, Sendable {
                     if let id = faceID(child), !id.isEmpty {
                         ids.append(id)
                     } else {
-                        warnings.append("Group “\(name)”: only face ids are allowed inside a group (no nesting in v0.1).")
+                        warnings.append("Group “\(name)”: only face ids are allowed inside a group (no nesting).")
                     }
                 }
                 guard !ids.isEmpty || keepingEmptyGroups else { warnings.append("Group “\(name)” has no faces and was skipped."); continue }

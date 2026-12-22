@@ -51,7 +51,7 @@ final class PluginProvider: FaceProvider, @unchecked Sendable {
         case .failure(let error):
             switch error {
             case .empty: return failure(out.succeeded ? "The script printed nothing." : out.errorText)
-            case .notJSON: return failure("The output is not valid JSON.")
+            case .notJSON: return failure(PluginOutput.explainInvalidJSON(out.stdout))
             case .notObject: return failure("The output must be one JSON object.")
             case .missingValue: return failure("The JSON has no “value”.")
             }

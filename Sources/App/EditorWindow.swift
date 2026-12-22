@@ -10,17 +10,18 @@ final class EditorWindow: NSObject, NSWindowDelegate {
 
     var onPreview: ((Preview?) -> Void)?
     var onMove: (() -> Void)? { didSet { editor.onMove = onMove } }
-    private let editor: EditorModel
+    let editor: EditorModel
     private var window: NSWindow?
 
     init(store: FaceStore, model: DialModel, settings: DialSettings) {
         editor = EditorModel(store: store, model: model, settings: settings)
         super.init()
-        editor.onPreview = { [weak self] in self?.onPreview?($0) }
+        // The welcome window edits through the same model, but must leave the dial free to be tried out.
+        editor.onPreview = { [weak self] in if self?.window?.isVisible == true { self?.onPreview?($0) } }
     }
 
     func open() {
-        installMenu()
+        Self.installMenu()
         editor.load()
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 600),
@@ -46,7 +47,7 @@ final class EditorWindow: NSObject, NSWindowDelegate {
     }
 
     /// An agent app has no menu bar, but ⌘Z, ⌘C, ⌘V and ⌘W only exist through a main menu.
-    private func installMenu() {
+    static func installMenu() {
         guard NSApp.mainMenu == nil else { return }
         let main = NSMenu()
         func add(_ title: String, _ items: [(String, Selector, String)]) {
@@ -82,6 +83,8 @@ final class EditorModel: ObservableObject {
     var onPreview: ((EditorWindow.Preview?) -> Void)?
     var onMove: (() -> Void)?
     var undoManager: UndoManager?
+    /// The form for a new face that is open, if any.
+    @Published var creating: CreateKind?
     /// A text field with something typed but not applied yet.
     var pending: (() -> Void)?
 
@@ -218,6 +221,36 @@ final class EditorModel: ObservableObject {
         let next = all.indices.contains(at + 1) ? all[at + 1].id : (at > 0 ? all[at - 1].id : nil)
         change("Remove") { $0.nodes = LayoutEdit.remove(item.row, from: $0.nodes) }
         if let next, items.contains(where: { $0.id == next }) { selection = next }
+    }
+
+    // MARK: Creating faces
+
+    /// Script ids that are already in use, in the folder or as built-ins.
+    var takenIDs: Set<String> { Set(store.scanPlugins().keys).union(FaceCatalog.builtins.map(\.id)) }
+
+    /// Writes a new script and puts its face on the dial. Never replaces a file.
+    func install(fileName: String, code: String) throws {
+        let folder = store.paths.facesDirectory
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(fileName)
+        try Data(code.utf8).write(to: file, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        scripts = store.scanPlugins().keys.sorted()
+        if let id = PluginFile.parse(fileName: fileName)?.id { add(FaceCatalog.pluginPrefix + id) }
+    }
+
+    /// Runs a script that is not installed yet, from a temporary folder, to see what it shows.
+    func tryOut(_ draft: AIFace.Draft) async -> FaceData {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dial-try-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let file = folder.appendingPathComponent(draft.fileName)
+            try Data(draft.code.utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        } catch { return .unavailable(id: "try", name: draft.id, error: error.localizedDescription) }
+        guard let file = PluginFile.parse(fileName: draft.fileName) else { return .unavailable(id: "try", name: draft.id, error: "The name is not valid.") }
+        return await PluginProvider(file: file, directory: folder).sample()
     }
 
     // MARK: What can be added

@@ -1,4 +1,4 @@
-# Dial — design (v0.1)
+# Dial — design
 
 A rotary knob that lives on the right screen edge of a Mac. Every face is a piece of live
 information or a control; anyone can add faces with a script. No Dock icon, no menu bar item,
@@ -28,17 +28,18 @@ never steals focus. Mockups (Spanish captions): `docs/mockups/*.html`.
   colored by child state: normal/alert), value = child count or "N alerts", caption = name.
 - The dial itself has **one level**. A group's card shows a tile per child (icon, name, value, bar); clicking one
   shows its details in the same card with a "‹ Group" way back (`esc` too). No modes to get lost in.
-- One nesting level in v0.1 (groups cannot contain groups). Root should stay ≤ 6 faces.
+- One nesting level (groups cannot contain groups). Root should stay ≤ 6 faces.
 
 ## Configuration — `~/.config/dial/dial.json` (watched, hot reload)
 ```json
 { "faces": [
-  "focus", "meeting", "music",
+  "focus", "music", "meeting",
   { "group": "System", "icon": "square.grid.2x2", "faces": ["battery", "cpu", "memory", "disk"] },
   { "group": "Work", "icon": "folder", "faces": ["plugin:github-prs", "plugin:ci"] }
 ] }
 ```
-Missing file → sensible default (the config above minus plugins) is written on first launch.
+Missing file → `focus` and the System group are written on first launch, and the welcome window opens. `music` and
+`meeting` are offered there, because turning them on makes macOS ask for permission.
 
 ## Plugin protocol — `~/.config/dial/faces/<id>.<interval>.<ext>`
 Any executable; interval like `10s`, `5m`, `1h`. It prints one JSON object to stdout:
@@ -70,7 +71,19 @@ Any executable; interval like `10s`, `5m`, `1h`. It prints one JSON object to st
 - Every change is saved at once and can be undone; unknown keys survive; the last face cannot be removed.
 - Faces keep a plain string in the file unless they have a custom look.
 
-## Built-in faces (v0.1)
+## Making faces
+- **Forms** (website, app, shortcut, counter, countdown) write an ordinary script. One way of doing things: nothing a
+  form makes is special. What people type is quoted so it can never become code (`ScriptText`, tested by running it).
+- **Create with AI** is a copy and paste bridge on purpose: no keys, no provider to choose, no network. Order: read the
+  code → run it once from a temporary folder → see the face → add it. "Run It Once" is never the default button.
+- The notes about the code are a reading aid and say so. Dial does not claim to detect malicious code.
+- `click` lets a script own the middle of the dial (count one, open a page); without it the middle opens the card.
+
+## First launch
+- An app with no window and no Dock icon must say where it is. The steps in the welcome window tick when they really
+  happen on the dial. Opening the app again while it runs brings up Customize.
+
+## Built-in faces
 | id | shows | adjust | open |
 |---|---|---|---|
 | `focus` | remaining time of a focus timer | minutes (5…90, step 5); commit starts | stop timer |
@@ -83,7 +96,7 @@ Any executable; interval like `10s`, `5m`, `1h`. It prints one JSON object to st
 Colors: flat black surfaces, no gradients or tinted glows; color only on data. Each built-in has one accent; music takes
 its accent from the album cover. Typography SF Pro / SF Symbols.
 
-## Non-goals v0.1
+## Not yet
 Nested groups, a plugin gallery, xbar compatibility (v0.2).
 
 ## Quality bar

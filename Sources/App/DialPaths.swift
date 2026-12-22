@@ -16,6 +16,8 @@ struct DialPaths: Sendable {
     var configFile: URL { directory.appendingPathComponent("dial.json") }
     var facesDirectory: URL { directory.appendingPathComponent("faces", isDirectory: true) }
 
+    var isFirstLaunch: Bool { !FileManager.default.fileExists(atPath: configFile.path) }
+
     /// Creates the folders and, on first launch, the default config. Never overwrites anything.
     func bootstrap() {
         let fm = FileManager.default

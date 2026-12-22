@@ -99,6 +99,18 @@ enum LayoutEdit {
         return out
     }
 
+    /// Puts a face at the root, before the first group; or takes it out of wherever it is.
+    static func set(_ id: String, on: Bool, in nodes: [FaceNode]) -> [FaceNode] {
+        let at = rows(nodes).filter { faceID($0, in: nodes) == id }
+        if on {
+            guard at.isEmpty else { return nodes }
+            var out = nodes
+            out.insert(.face(id), at: nodes.firstIndex { if case .group = $0 { true } else { false } } ?? nodes.count)
+            return out
+        }
+        return at.reversed().reduce(nodes) { remove($1, from: $0) }
+    }
+
     /// Replaces a group with its faces.
     static func ungroup(_ node: Int, in nodes: [FaceNode]) -> [FaceNode] {
         guard nodes.indices.contains(node), case .group(let g) = nodes[node] else { return nodes }

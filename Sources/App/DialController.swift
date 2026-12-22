@@ -27,6 +27,7 @@ final class DialController: NSObject {
     /// The editor is open: the dial stays out as its live preview.
     private var pinned = false
     private lazy var editor = EditorWindow(store: store, model: model, settings: settings)
+    private lazy var welcome = WelcomeWindow(editor: editor.editor, model: model)
     private var optionTimer: Timer?
     private var stepRemainder = 0.0
     private var adjustTouched = false
@@ -69,12 +70,16 @@ final class DialController: NSObject {
 
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        let firstLaunch = store.paths.isFirstLaunch
         store.start()
         sideObserver = model.$side.removeDuplicates().dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.positionPanel() }
         }
         editor.onPreview = { [weak self] in self?.preview($0) }
         editor.onMove = { [weak self] in self?.positionPanel() }
+        welcome.onCustomize = { [weak self] in self?.editor.open() }
+        welcome.onTick = { [weak self] in self?.pointerMoved() }
+        if firstLaunch { welcome.open() }
     }
 
     @objc private func refreshMotionPolicy() {
@@ -88,8 +93,15 @@ final class DialController: NSObject {
         guard url.scheme?.lowercased() == "dial" else { return }
         let what = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" }).filter { !$0.isEmpty }.joined(separator: "/")
         let parts = what.split(separator: "/", maxSplits: 1).map(String.init)
-        if parts.first?.lowercased() == "customize" { editor.open() } else if parts.first?.lowercased() == "show" { show(face: parts.count > 1 ? parts[1] : nil) } else { store.runInternal(what) }
+        switch parts.first?.lowercased() {
+        case "customize": customize()
+        case "welcome": welcome.open()
+        case "show": show(face: parts.count > 1 ? parts[1] : nil)
+        default: store.runInternal(what)
+        }
     }
+
+    func customize() { editor.open() }
 
     /// `dial://show/<face>`: opens on that face for a few seconds (for keyboard shortcuts); the pointer keeps it open.
     private func show(face name: String?) {
@@ -406,8 +418,15 @@ final class DialController: NSObject {
 
     func click(at point: CGPoint) {
         if DialLayout.hitsReadout(point) {
-            // The middle of the dial is the big button: play/pause on the music face, the card everywhere else.
-            if model.activeFace?.music?.now != nil { store.send(.playPause); haptic(times: 1, pulseFor: "music") } else { togglePanel() }
+            // The middle of the dial is the big button: play/pause on music, whatever a script's `click` says, or the card.
+            if let face = model.activeFace, face.music?.now != nil { store.send(.playPause); haptic(times: 1, pulseFor: "music") }
+            else if let face = model.activeFace, let click = face.click {
+                switch click {
+                case .open: activate(face)
+                case .script(let action): store.act(faceID: face.id, action: action, value: nil)
+                }
+                haptic(times: 1, pulseFor: face.id)
+            } else { togglePanel() }
             return
         }
         guard let face = faceIndex(at: point) else { return }
@@ -504,6 +523,8 @@ final class DialController: NSObject {
             menu.addItem(.separator())
         }
         menu.addItem(item("Customize…", #selector(menuCustomize)))
+        menu.addItem(item("How Dial Works…", #selector(menuWelcome)))
+        menu.addItem(.separator())
         menu.addItem(item("Refresh", #selector(menuRefresh)))
         menu.addItem(item("Edit dial.json…", #selector(menuEditConfig)))
         menu.addItem(item("Open faces folder", #selector(menuOpenFaces)))
@@ -521,6 +542,7 @@ final class DialController: NSObject {
     }
 
     @objc private func menuCustomize() { editor.open() }
+    @objc private func menuWelcome() { welcome.open() }
     @objc private func menuRefresh() { store.refreshAll() }
     @objc private func menuReload() { store.reloadConfig() }
     @objc private func menuQuit() { NSApp.terminate(nil) }

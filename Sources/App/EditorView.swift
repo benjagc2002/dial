@@ -21,6 +21,9 @@ struct EditorView: View {
             }
         }
         .frame(minWidth: 720, minHeight: 460)
+        .sheet(item: $editor.creating) { kind in
+            if kind == .ai { AIFaceView(editor: editor) } else { TemplateForm(editor: editor, kind: kind) }
+        }
     }
 
     private var sidebar: some View {
@@ -72,6 +75,10 @@ private struct AddMenu: View {
 
     var body: some View {
         Menu {
+            Button { editor.creating = .ai } label: { Label(CreateKind.ai.title, systemImage: CreateKind.ai.icon) }
+            Section("Make your own") {
+                ForEach(CreateKind.forms) { kind in Button { editor.creating = kind } label: { Label(kind.title, systemImage: kind.icon) } }
+            }
             if !editor.unusedBuiltins.isEmpty {
                 Section("Built in") {
                     ForEach(editor.unusedBuiltins, id: \.id) { e in Button { editor.add(e.id) } label: { Label(e.name, systemImage: e.icon) } }

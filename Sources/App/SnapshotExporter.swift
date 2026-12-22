@@ -159,8 +159,38 @@ enum EditorSnapshot {
         model.data = DemoData.faces()
         let editor = EditorModel(store: FaceStore(model: model, paths: paths), model: model, settings: DialSettings())
         editor.load()
+        editor.change("Demo") { c in for id in ["meeting", "music"] { c.nodes = LayoutEdit.set(id, on: true, in: c.nodes) } }
         editor.selection = "music"
         SnapshotExporter.render(EditorView(editor: editor).background(Color(nsColor: .windowBackgroundColor)), to: url, settle: 0.8,
                                 size: CGSize(width: 740, height: 600))
+
+        let folderURL = url.deletingLastPathComponent()
+        func sheet<V: View>(_ name: String, _ view: V) {
+            SnapshotExporter.render(view.background(Color(nsColor: .windowBackgroundColor)), to: folderURL.appendingPathComponent(name), settle: 0.8)
+        }
+        let tour = WelcomeTour(model: DialModel())
+        tour.opened = true; tour.turned = true
+        sheet("21-welcome.png", WelcomeView(editor: editor, tour: tour, customize: {}, done: {}))
+        for kind in CreateKind.forms { sheet("22-new-\(kind.rawValue).png", TemplateForm(editor: editor, kind: kind)) }
+        let wish = "The price of the dollar today, with a chart of the last month"
+        sheet("23-ai-1-ask.png", AIFaceView(editor: editor, wish: wish))
+        let code = """
+        #!/bin/sh
+        # dial: dollar.1h.sh
+        json=$(curl -sf --max-time 10 "https://api.frankfurter.app/latest?from=USD&to=EUR") || {
+          echo '{ "value": "—", "caption": "No internet", "title": "Dollar" }'; exit 0
+        }
+        rate=$(echo "$json" | sed 's/.*"EUR":\\([0-9.]*\\).*/\\1/')
+        cat <<JSON
+        { "value": "$rate", "caption": "euros", "title": "Dollar", "icon": "dollarsign", "color": "#4ade80" }
+        JSON
+
+        """
+        let draft = AIFace.Draft(id: "dollar", interval: "1h", ext: "sh", code: code)
+        sheet("23-ai-2-review.png", AIFaceView(editor: editor, step: .review(draft), wish: wish))
+        var face = FaceData(id: "x", name: "Dollar", icon: "dollarsign", colorHex: 0x4ADE80, value: "0.92", caption: "euros", headline: "Dollar")
+        face.card = [.chart(values: [0.95, 0.94, 0.945, 0.93, 0.935, 0.925, 0.92], style: .line, label: "Last month", text: "−3%", range: ["Nov", "Today"])]
+        sheet("23-ai-3-works.png", AIFaceView(editor: editor, step: .result(draft, face), wish: wish))
+        sheet("23-ai-3-failed.png", AIFaceView(editor: editor, step: .result(draft, .unavailable(id: "x", name: "x", error: "The output is not valid JSON.")), wish: wish))
     }
 }

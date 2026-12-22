@@ -91,6 +91,8 @@ struct FaceData: Equatable, Sendable, Identifiable {
     var detail: [DetailRow]
     var action: FaceAction?
     var actionLabel: String?
+    /// What clicking the middle of the dial does; nil opens the card.
+    var click: BlockAction?
     var adjust: AdjustSpec?
     var group: GroupInfo?
     /// card headline (defaults to the face name) and the muted line under it.

@@ -35,6 +35,14 @@ final class LayoutEditTests: XCTestCase {
         XCTAssertEqual(move(2, 3), "a G(b,c) d")
     }
 
+    func testTurningAFaceOnAndOff() {
+        XCTAssertEqual(text(LayoutEdit.set("m", on: true, in: nodes)), "a m G(b,c) d")
+        XCTAssertEqual(text(LayoutEdit.set("c", on: true, in: nodes)), "a G(b,c) d")
+        XCTAssertEqual(text(LayoutEdit.set("c", on: false, in: nodes)), "a G(b) d")
+        XCTAssertEqual(text(LayoutEdit.set("zz", on: false, in: nodes)), "a G(b,c) d")
+        XCTAssertEqual(text(LayoutEdit.set("m", on: true, in: [.face("a")])), "a m")
+    }
+
     func testMovingAWholeGroupNeverNests() {
         XCTAssertEqual(move(1, 0), "G(b,c) a d")
         XCTAssertEqual(move(1, 5), "a d G(b,c)")

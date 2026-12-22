@@ -5,9 +5,9 @@ final class ConfigTests: XCTestCase {
 
     func testDefaultConfigParsesIntoFacesAndOneGroup() throws {
         let c = try parse(DialConfig.defaultJSON).get()
-        XCTAssertEqual(c.nodes.count, 4)
+        XCTAssertEqual(c.nodes.count, 2)
         XCTAssertEqual(c.nodes[0], .face("focus"))
-        guard case .group(let g) = c.nodes[3] else { return XCTFail("expected a group") }
+        guard case .group(let g) = c.nodes[1] else { return XCTFail("expected a group") }
         XCTAssertEqual(g.name, "System")
         XCTAssertEqual(g.icon, "square.grid.2x2")
         XCTAssertEqual(g.faces, ["battery", "cpu", "memory", "disk"])
@@ -17,6 +17,8 @@ final class ConfigTests: XCTestCase {
     func testDefaultConfigOnlyNamesKnownBuiltins() throws {
         let c = try parse(DialConfig.defaultJSON).get()
         for id in c.allFaceIDs { XCTAssertTrue(FaceCatalog.isBuiltin(id), id) }
+        // These two make macOS ask for permission: only the welcome window turns them on.
+        XCTAssertFalse(c.allFaceIDs.contains("music") || c.allFaceIDs.contains("meeting"))
     }
 
     func testPluginsAndGroupColour() throws {

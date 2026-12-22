@@ -6,7 +6,12 @@ Built with Swift 6 and SwiftUI. macOS 14+. No Electron, no third-party dependenc
 
 <p align="center"><img src="docs/dial.gif" width="420" alt="Dial: hold ⌥ to set a focus timer, rotate, open a group and one of its faces, control the music"></p>
 
-> **Status: v0.1.** Build from source for now (see [Install](#install)); there is no signed release yet.
+```sh
+brew tap benjagc2002/tap && brew trust benjagc2002/tap
+brew install --cask dial
+```
+
+Or download [`Dial.dmg`](https://github.com/benjagc2002/dial/releases/latest). Signed and notarized by Apple.
 
 ## How it works
 
@@ -19,10 +24,10 @@ The dial rests as a hairline nub on the bezel. Point at the edge and it springs 
 | **⌥ + scroll** | The *knob*: adjusts the active face (minutes, volume…) instead of rotating — only for faces that declare `adjust`. A pill reads "⌥ adjusting · 5 min per step"; releasing ⌥ commits (the focus timer starts). |
 | Move onto the dial, or turn it | A **card** opens beside it with everything about the active face, and its controls. |
 | Rest on another icon | The middle previews it; click to bring it to the pointer. |
-| Click the middle | Play / pause on the music face; opens or closes the card on the others. |
+| Click the middle | Play / pause on the music face; adds one to a counter, opens a website…; the card on the others. |
 | Click the card's button (or ⏎) | Runs the face's `open`: a URL, an Apple Shortcut or a shell command. |
 | Click a tile in a *group* | Shows that face's details in the same card; `‹ Group` (or esc) goes back. |
-| Right-click | **Customize…**, Refresh, Edit dial.json…, Open faces folder, Reload, Quit. |
+| Right-click | **Customize…**, How Dial Works…, Refresh, Edit dial.json…, Open faces folder, Reload, Quit. |
 
 A face with `alert: true` shows a breathing dot on its icon; a group shows a dot if any child alerts. Reduce Motion is respected everywhere.
 
@@ -38,15 +43,17 @@ Cover, title, a bar you can scrub, previous / play / next, shuffle, repeat and v
 
 A group is one face at the root that holds up to a handful of child faces, so the root can stay small (aim for six or fewer). Its icon sits on the arc; its ring has **one segment per child**, coloured by that child's state (normal / alert / unavailable); its value is the child count, or "N alerts". Its card has a tile per child — icon, value, bar — so you see all of them without opening anything; click one for its details.
 
-v0.1 supports one level: groups cannot contain groups.
+There is one level: groups cannot contain groups.
 
 ## Install
 
-Build from source (macOS 14+, Xcode 16+, [XcodeGen](https://github.com/yonaskolb/XcodeGen)):
+With Homebrew, or from the [latest release](https://github.com/benjagc2002/dial/releases/latest): open `Dial.dmg` and drag Dial to Applications. The first time it opens it shows you where the dial is and asks which faces you want; macOS asks for permission only for the ones that need it. (`brew trust` is needed on Homebrew 7+, which refuses third-party taps until you trust them.)
+
+To build from source (macOS 14+, Xcode 16+, [XcodeGen](https://github.com/yonaskolb/XcodeGen)):
 
 ```sh
 brew install xcodegen
-git clone <this repository> dial && cd dial
+git clone https://github.com/benjagc2002/dial && cd dial
 xcodegen generate
 xcodebuild -project Dial.xcodeproj -scheme Dial -configuration Release -derivedDataPath build/dd build
 open build/dd/Build/Products/Release/Dial.app      # or move it to /Applications
@@ -72,16 +79,36 @@ Right-click the dial › **Customize…** (or `open dial://customize`). The dial
 - Give any face another name, color and icon (any SF Symbol, or your own picture).
 - Put the dial on the left or the right edge, at the height you like, and open it at login.
 
-It writes the same `dial.json` described below, keeps anything in it that it does not know, and leaves the previous version in `dial.backup.json`.
+### Make your own, without code
+
+The `+` menu has forms for the usual ones: **open a website**, **open an app**, **run an Apple Shortcut**, a **counter** (coffees, push-ups; optionally with a goal and starting over every day) and a **countdown** to a date. Each one becomes a small script in `~/.config/dial/faces/` that you can read and change.
+
+### Create with AI
+
+For everything else, `+` › **Create with AI…**
+
+1. Say what you want: "the price of bitcoin, with a chart of the last month".
+2. Dial copies a question that explains how faces work. Send it to the assistant you already use: Claude, ChatGPT, Gemini…
+3. Copy the answer and paste it in Dial.
+
+<p align="center"><img src="docs/ai-review.png" width="430" alt="Read it before it runs: the code, and what stands out in it"> <img src="docs/ai-works.png" width="430" alt="It works: what the new face shows, before adding it"></p>
+
+Dial shows you the code and points out what deserves a second look (it goes online, it deletes files…). It runs once, only when you say so, and shows you the result before adding it. If it fails, it copies the problem so your assistant can fix it. Dial itself never talks to any AI service: no account, no key, nothing sent.
+
+A script can do anything you can do on your Mac. Those notes help you read it; they do not prove it is safe.
+
+### The file
+
+The editor writes the same `dial.json` described below, keeps anything in it that it does not know, and leaves the previous version in `dial.backup.json`.
 
 ## Configuration
 
-`~/.config/dial/dial.json`, created with these defaults on first launch and **hot-reloaded** when you save it (a broken edit is ignored and flagged in the right-click menu; the previous layout stays):
+`~/.config/dial/dial.json`, created on first launch and **hot-reloaded** when you save it (a broken edit is ignored and flagged in the right-click menu; the previous layout stays):
 
 ```json
 {
   "faces": [
-    "focus", "meeting", "music",
+    "focus", "music", "meeting",
     { "group": "System", "icon": "square.grid.2x2", "faces": ["battery", "cpu", "memory", "disk"] },
     { "group": "Work", "icon": "folder", "color": "#a78bfa", "faces": ["plugin:github-prs", "plugin:ci-status"] }
   ]
@@ -139,6 +166,7 @@ JSON
 | `detail` | `[{label, value}]` | Rows in the card. A value that starts with a percentage (`"82% left · resets in 1h"`) gets a bar, and what follows the `·` becomes a quiet note. |
 | `open` | string | What the card's button does: an `https://…` URL (a bare `github.com/pulls` gets `https://`), `shortcut://<name>` (runs an Apple Shortcut), `cmd:<shell command>`, or `dial://<action>`. |
 | `adjust` | `{value, min, max, step, unit}` | Makes the face adjustable: ⌥ + scroll, and a slider in the card. |
+| `click` | string | What clicking the middle of the dial does: `open`, or the name of an [action](#cards). Without it, the card opens. |
 | `title`, `subtitle`, `openLabel` | string | Optional: the card's headline and muted line, and the button text. |
 
 ### Cards
@@ -188,7 +216,7 @@ To check a setup without drawing anything, run `Dial.app/Contents/MacOS/Dial -di
 
 ## `dial://` URLs
 
-`open -g dial://refresh` refreshes every face. `dial://reload`, `dial://focus/start`, `dial://focus/stop`, `dial://music/playpause`, `dial://music/next` and `dial://music/previous` also work. `dial://show/music` opens the dial on that face for a few seconds: Shortcuts, Raycast a keyboard shortcut or a script can drive the dial.
+`open -g dial://refresh` refreshes every face. `dial://reload`, `dial://focus/start`, `dial://focus/stop`, `dial://music/playpause`, `dial://music/next`, `dial://music/previous`, `dial://customize` and `dial://welcome` also work. `dial://show/music` opens the dial on that face for a few seconds: Shortcuts, Raycast, a keyboard shortcut or a script can drive the dial.
 
 ## Keyboard
 
@@ -205,13 +233,13 @@ To check a setup without drawing anything, run `Dial.app/Contents/MacOS/Dial -di
 
 ```
 Sources/Core   pure logic, unit-tested: geometry, rotation, config and plugin parsing, group summary,
-               adjust stepping, card blocks, the editor's list operations, carousel position, music scripts and parsing, built-in maths
+               adjust stepping, card blocks, face templates, reading AI answers, the editor's list operations, carousel position, music scripts and parsing, built-in maths
 Sources/UI     SwiftUI: dial surface, rim glyphs, readout, knob scale, the card and its music player
 Sources/App    AppKit panels, pointer and scroll handling, face store, built-in faces, plugin runner
 examples/      sample plugins           docs/mockups   the original design mockups
 ```
 
-`Dial.app/Contents/MacOS/Dial -snapshot <dir>` renders every scene offscreen with demo data (add `-frames` for the animation frames); `tools/make-gif.sh` turns them into `docs/dial.gif`. See [DESIGN.md](DESIGN.md) for the full design and its non-goals (nested groups, a plugin gallery, xbar compatibility come later).
+`Dial.app/Contents/MacOS/Dial -snapshot <dir>` renders every scene offscreen with demo data (add `-frames` for the animation frames); `tools/make-gif.sh` turns them into `docs/dial.gif`. See [DESIGN.md](DESIGN.md) for the full design and its non-goals (nested groups, a gallery, xbar compatibility).
 
 ## License
 

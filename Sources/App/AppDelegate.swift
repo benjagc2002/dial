@@ -19,6 +19,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.start()
     }
 
+    /// Opening the app again (there is no Dock icon to click) brings up its window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows || NSApp.windows.allSatisfy({ !$0.canBecomeKey || !$0.isVisible }) { controller?.customize() }
+        return false
+    }
+
     /// `dial://refresh` and friends.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls { controller?.handle(url: url) }
