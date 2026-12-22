@@ -97,7 +97,7 @@ Colors: flat black surfaces, no gradients or tinted glows; color only on data. E
 its accent from the album cover. Typography SF Pro / SF Symbols.
 
 ## Not yet
-Nested groups, a plugin gallery, xbar compatibility (v0.2).
+Nested groups, a plugin gallery, xbar compatibility.
 
 ## Quality bar
 Swift 6, SwiftUI + AppKit panel, macOS 14+, xcodegen. Pure logic (config parsing, plugin output
