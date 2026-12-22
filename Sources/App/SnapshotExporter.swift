@@ -15,6 +15,7 @@ enum SnapshotExporter {
         let out = URL(fileURLWithPath: dir, isDirectory: true)
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let scenes = Scene.all()
+        EditorSnapshot.render(to: out.appendingPathComponent("20-editor.png"))
         for scene in scenes {
             render(scene.view(), to: out.appendingPathComponent("\(scene.name).png"))
         }
@@ -33,9 +34,9 @@ enum SnapshotExporter {
         }
     }
 
-    fileprivate static func render<V: View>(_ view: V, to url: URL, settle: TimeInterval = 0.35) {
+    static func render<V: View>(_ view: V, to url: URL, settle: TimeInterval = 0.35, size: CGSize? = nil) {
         let host = NSHostingView(rootView: view)
-        host.frame.size = host.fittingSize
+        host.frame.size = size ?? host.fittingSize
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -10_000, y: -10_000), size: host.frame.size),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
@@ -106,6 +107,9 @@ struct Scene {
             s.model.data["music"]?.ring = nil; s.model.data["music"]?.colorHex = 0xFF6B8B
             return s })
         scenes.append(Scene(name: "09-focus") { open(DemoData.restTree, active: 2) })
+        scenes.append(Scene(name: "11-card") { open(DemoData.cardTree, active: 1) })
+        scenes.append(Scene(name: "12-card-store") { var s = open(DemoData.cardTree, active: 2); s.height = 520; return s })
+        scenes.append(Scene(name: "13-left") { let s = open(DemoData.cardTree, active: 1); s.model.side = .left; return s })
         scenes.append(Scene(name: "10-hover") { let m = model(DemoData.restTree, active: 2); m.hoveredFace = 4; return SnapshotScene(model: m) })
         return scenes
     }
@@ -117,26 +121,46 @@ struct SnapshotScene: View {
     @ObservedObject var model: DialModel
     var adjustPill: String?
     static let deskWidth: CGFloat = 460
-    static let height: CGFloat = 400
+    var height: CGFloat = 400
     static let bezel: CGFloat = 14
 
     var body: some View {
+        let left = model.side == .left
         let inset = PanelMetrics.trailingInset
         HStack(spacing: 0) {
-            ZStack(alignment: .trailing) {
+            if left { Color.black.frame(width: Self.bezel, height: height) }
+            ZStack(alignment: left ? .leading : .trailing) {
                 RadialGradient(colors: [Color(hex: 0x2C4F86), Color(hex: 0x1B2F55), Color(hex: 0x131D36)],
                                center: .topLeading, startRadius: 0, endRadius: 620)
                 DialView(model: model)
-                PanelRoot(model: model).padding(.trailing, inset - PanelMetrics.margin)
+                PanelRoot(model: model).padding(left ? .leading : .trailing, inset - PanelMetrics.margin)
                 if let adjustPill {
                     KnobPill(text: adjustPill)
                         .padding(.trailing, inset - KnobPill.padding)
                 }
             }
-            .frame(width: Self.deskWidth, height: Self.height)
+            .frame(width: Self.deskWidth, height: height)
             .clipped()
-            Color.black.frame(width: Self.bezel, height: Self.height)
+            if !left { Color.black.frame(width: Self.bezel, height: height) }
         }
-        .frame(width: Self.deskWidth + Self.bezel, height: Self.height)
+        .frame(width: Self.deskWidth + Self.bezel, height: height)
+    }
+}
+
+/// The editor on a throwaway config, for the README.
+@MainActor
+enum EditorSnapshot {
+    static func render(to url: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dial-editor-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let paths = DialPaths(environment: ["DIAL_CONFIG_DIR": folder.path])
+        paths.bootstrap()
+        let model = DialModel()
+        model.data = DemoData.faces()
+        let editor = EditorModel(store: FaceStore(model: model, paths: paths), model: model, settings: DialSettings())
+        editor.load()
+        editor.selection = "music"
+        SnapshotExporter.render(EditorView(editor: editor).background(Color(nsColor: .windowBackgroundColor)), to: url, settle: 0.8,
+                                size: CGSize(width: 740, height: 600))
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Owns the panels, the pointer tracking and the rotate / snap / knob / panel state machine.
@@ -15,6 +16,7 @@ final class DialController: NSObject {
     private let adjustPill = FloatingPanel()
 
     private var monitors: [Any] = []
+    private var sideObserver: AnyCancellable?
     private var closeTimer: Timer?
     private var settleTimer: Timer?
     private var panelShowTimer: Timer?
@@ -22,6 +24,9 @@ final class DialController: NSObject {
     private var hoverTimer: Timer?
     private var cardHeight: CGFloat = 160
     private var shownUntil = Date.distantPast
+    /// The editor is open: the dial stays out as its live preview.
+    private var pinned = false
+    private lazy var editor = EditorWindow(store: store, model: model, settings: settings)
     private var optionTimer: Timer?
     private var stepRemainder = 0.0
     private var adjustTouched = false
@@ -65,6 +70,11 @@ final class DialController: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         store.start()
+        sideObserver = model.$side.removeDuplicates().dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.positionPanel() }
+        }
+        editor.onPreview = { [weak self] in self?.preview($0) }
+        editor.onMove = { [weak self] in self?.positionPanel() }
     }
 
     @objc private func refreshMotionPolicy() {
@@ -78,7 +88,7 @@ final class DialController: NSObject {
         guard url.scheme?.lowercased() == "dial" else { return }
         let what = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" }).filter { !$0.isEmpty }.joined(separator: "/")
         let parts = what.split(separator: "/", maxSplits: 1).map(String.init)
-        if parts.first?.lowercased() == "show" { show(face: parts.count > 1 ? parts[1] : nil) } else { store.runInternal(what) }
+        if parts.first?.lowercased() == "customize" { editor.open() } else if parts.first?.lowercased() == "show" { show(face: parts.count > 1 ? parts[1] : nil) } else { store.runInternal(what) }
     }
 
     /// `dial://show/<face>`: opens on that face for a few seconds (for keyboard shortcuts); the pointer keeps it open.
@@ -95,8 +105,27 @@ final class DialController: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.05) { [weak self] in self?.pointerMoved() }
     }
 
+    /// What the editor is looking at: that face, or that child of a group. nil unpins.
+    private func preview(_ target: EditorWindow.Preview?) {
+        guard let target else {
+            pinned = false
+            pointerMoved()
+            return
+        }
+        pinned = true
+        model.hovering = true
+        if model.faces.indices.contains(target.node), target.node != model.activeIndex {
+            var next = model.nav
+            next.set(position: next.target(forFace: target.node))
+            animateNav(to: next, haptics: 0)
+        }
+        showPanel()
+        model.panelRoute = target.child.map { .child($0) } ?? .face
+    }
+
     // MARK: Geometry
 
+    private var onLeft: Bool { model.side == .left }
     private var screen: NSScreen? { NSScreen.screens.first }   // the primary display (menu bar)
 
     private func positionPanel() {
@@ -106,19 +135,22 @@ final class DialController: NSObject {
         let free = frame.height - size.height - 2 * margin
         // verticalPosition 0 = top, 1 = bottom.
         let y = frame.maxY - margin - size.height - free * CGFloat(settings.verticalPosition)
-        panel.setFrame(NSRect(x: frame.maxX - size.width, y: y, width: size.width, height: size.height), display: true)
+        panel.setFrame(NSRect(x: onLeft ? frame.minX : frame.maxX - size.width, y: y, width: size.width, height: size.height), display: true)
         let card = PanelMetrics.windowSize
         let centre = panel.frame.midY
         let cardY = max(frame.minY, min(frame.maxY - card.height, centre - card.height / 2))
-        cardPanel.setFrame(NSRect(x: frame.maxX - PanelMetrics.trailingInset + PanelMetrics.margin - card.width, y: cardY,
+        let cardX = onLeft ? frame.minX + PanelMetrics.trailingInset - PanelMetrics.margin
+                           : frame.maxX - PanelMetrics.trailingInset + PanelMetrics.margin - card.width
+        cardPanel.setFrame(NSRect(x: cardX, y: cardY,
                                   width: card.width, height: card.height), display: true)
         model.panelAnchorY = cardY + card.height - centre
         layoutOverlays()
     }
 
-    /// Screen (bottom-left origin) point → panel-local (top-left origin) point.
+    /// Screen (bottom-left origin) point → dial coordinates (top-left origin, edge on the right: the left dial is the
+    /// same dial mirrored).
     private func localPoint(_ screenPoint: NSPoint) -> CGPoint {
-        CGPoint(x: screenPoint.x - panel.frame.minX, y: panel.frame.maxY - screenPoint.y)
+        CGPoint(x: onLeft ? panel.frame.maxX - screenPoint.x : screenPoint.x - panel.frame.minX, y: panel.frame.maxY - screenPoint.y)
     }
 
     private func pointerOnDial(_ screenPoint: NSPoint) -> Bool {
@@ -139,7 +171,7 @@ final class DialController: NSObject {
 
     /// On the dial, on the card, or dragging a slider that started there.
     private func pointerKeepsOpen(_ p: NSPoint) -> Bool {
-        Date() < shownUntil || pointerOnDial(p) || pointerOnCard(p, slack: 12) || (model.panelVisible && !cardPanel.ignoresMouseEvents && NSEvent.pressedMouseButtons != 0)
+        pinned || Date() < shownUntil || pointerOnDial(p) || pointerOnCard(p, slack: 12) || (model.panelVisible && !cardPanel.ignoresMouseEvents && NSEvent.pressedMouseButtons != 0)
     }
 
     // MARK: Pointer
@@ -400,7 +432,9 @@ final class DialController: NSObject {
             focus: { [weak self] in self?.store.startFocus(minutes: $0); self?.haptic(times: 1, pulseFor: "focus") },
             music: { [weak self] in self?.store.send($0) },
             route: { [weak self] in self?.model.panelRoute = $0 },
-            cardHeight: { [weak self] in self?.cardHeight = $0 })
+            cardHeight: { [weak self] in self?.cardHeight = $0 },
+            open: { [weak self] in self?.store.run($0) },
+            act: { [weak self] in self?.store.act(faceID: $0, action: $1, value: $2); self?.haptic(times: 1) })
     }
 
     private func togglePanel() { model.panelVisible ? hidePanel() : showPanel() }
@@ -450,7 +484,9 @@ final class DialController: NSObject {
         if model.adjusting, let session = model.adjustSession, model.hovering {
             adjustPill.show(KnobPill(text: AdjustStepper.stepLabel(session.spec)))
             let size = adjustPill.fittingSize
-            adjustPill.place(origin: NSPoint(x: frame.maxX - PanelMetrics.trailingInset + KnobPill.padding - size.width,
+            let x = onLeft ? frame.minX + PanelMetrics.trailingInset - KnobPill.padding
+                           : frame.maxX - PanelMetrics.trailingInset + KnobPill.padding - size.width
+            adjustPill.place(origin: NSPoint(x: x,
                                              y: panel.frame.midY - size.height / 2))
             if !adjustPill.isVisible { adjustPill.fadeIn() }
         } else if adjustPill.isVisible { adjustPill.fadeOut() }
@@ -467,25 +503,11 @@ final class DialController: NSObject {
             menu.addItem(item)
             menu.addItem(.separator())
         }
+        menu.addItem(item("Customize…", #selector(menuCustomize)))
         menu.addItem(item("Refresh", #selector(menuRefresh)))
-        menu.addItem(item("Edit config…", #selector(menuEditConfig)))
+        menu.addItem(item("Edit dial.json…", #selector(menuEditConfig)))
         menu.addItem(item("Open faces folder", #selector(menuOpenFaces)))
         menu.addItem(item("Reload", #selector(menuReload)))
-
-        let pos = NSMenuItem(title: "Vertical position", action: nil, keyEquivalent: "")
-        let sub = NSMenu()
-        for (title, value) in [("Top", 0.0), ("Upper", 0.25), ("Center", 0.5), ("Lower", 0.75), ("Bottom", 1.0)] {
-            let i = item(title, #selector(menuPosition(_:)))
-            i.representedObject = value
-            if abs(settings.verticalPosition - value) < 0.01 { i.state = .on }
-            sub.addItem(i)
-        }
-        sub.addItem(.separator())
-        let up = item("Nudge up", #selector(menuNudge(_:))); up.representedObject = -0.05
-        let down = item("Nudge down", #selector(menuNudge(_:))); down.representedObject = 0.05
-        sub.addItem(up); sub.addItem(down)
-        pos.submenu = sub
-        menu.addItem(pos)
 
         menu.addItem(.separator())
         menu.addItem(item("Quit Dial", #selector(menuQuit)))
@@ -498,6 +520,7 @@ final class DialController: NSObject {
         return i
     }
 
+    @objc private func menuCustomize() { editor.open() }
     @objc private func menuRefresh() { store.refreshAll() }
     @objc private func menuReload() { store.reloadConfig() }
     @objc private func menuQuit() { NSApp.terminate(nil) }
@@ -508,15 +531,5 @@ final class DialController: NSObject {
     @objc private func menuOpenFaces() {
         store.paths.bootstrap()
         NSWorkspace.shared.open(store.paths.facesDirectory)
-    }
-    @objc private func menuPosition(_ sender: NSMenuItem) {
-        guard let v = sender.representedObject as? Double else { return }
-        settings.verticalPosition = v
-        positionPanel()
-    }
-    @objc private func menuNudge(_ sender: NSMenuItem) {
-        guard let d = sender.representedObject as? Double else { return }
-        settings.verticalPosition += d
-        positionPanel()
     }
 }

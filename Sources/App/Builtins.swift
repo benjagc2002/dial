@@ -11,10 +11,13 @@ protocol FaceProvider: AnyObject, Sendable {
     func sample() async -> FaceData
     /// The user released ⌥ on this face with a new value.
     func commit(adjust value: Double) async
+    /// Something in the face's own card was touched. Returns the face to show right away, if the provider knows it.
+    func act(_ action: String, value: String?) async -> FaceData?
 }
 
 extension FaceProvider {
     func commit(adjust value: Double) async {}
+    func act(_ action: String, value: String?) async -> FaceData? { nil }
 }
 
 private func entry(_ id: String) -> FaceCatalog.Entry { FaceCatalog.entry(id)! }

@@ -189,9 +189,12 @@ enum CoverCache {
     private static let cache: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.countLimit = 12; return c }()
 
     static func image(at path: String) -> NSImage? {
-        if let hit = cache.object(forKey: path as NSString) { return hit }
+        // The modification date is part of the key: a script may rewrite the same file (a graph, a camera still).
+        let date = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let key = "\(path)|\(date)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
         guard let image = NSImage(contentsOfFile: path), image.isValid else { return nil }
-        cache.setObject(image, forKey: path as NSString)
+        cache.setObject(image, forKey: key)
         return image
     }
 }

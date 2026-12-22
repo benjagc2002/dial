@@ -96,13 +96,18 @@ final class DialHostingView: NSHostingView<DialView> {
     /// Window-local, top-left-origin coordinates of an event.
     func topLeftPoint(of event: NSEvent) -> CGPoint {
         let p = convert(event.locationInWindow, from: nil)
-        return CGPoint(x: p.x, y: isFlipped ? p.y : bounds.height - p.y)
+        return dialPoint(p)
+    }
+
+    /// View point → dial coordinates (the left dial is mirrored).
+    private func dialPoint(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: controller?.model.side == .left ? bounds.width - p.x : p.x, y: isFlipped ? p.y : bounds.height - p.y)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         // Outside the silhouette the panel should be transparent to the pointer.
         let local = convert(point, from: superview)
-        let p = CGPoint(x: local.x, y: isFlipped ? local.y : bounds.height - local.y)
+        let p = dialPoint(local)
         let open = controller?.model.hovering ?? false
         return DialMetrics.pointerHits(p, open: open) ? self : nil
     }

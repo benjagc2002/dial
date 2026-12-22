@@ -102,6 +102,10 @@ struct FaceData: Equatable, Sendable, Identifiable {
     var adjustHint: String?
     /// The music face only: what is playing and on which player.
     var music: MusicState?
+    /// A plugin's own card, when it describes one.
+    var card: [CardBlock] = []
+    /// What Dial did not understand in that card (for `-diagnose`).
+    var warnings: [String] = []
 
     init(id: String, name: String, icon: String, colorHex: UInt32, value: String, caption: String = "",
          ring: Double? = nil, alert: Bool = false, detail: [DetailRow] = [], action: FaceAction? = nil,

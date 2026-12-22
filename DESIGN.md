@@ -20,7 +20,7 @@ never steals focus. Mockups (Spanish captions): `docs/mockups/*.html`.
 - **Click** on the action (or ⏎ while the card is open) runs `open`: an URL, `shortcut://<name>`
   (Apple Shortcuts via `shortcuts run`), or `cmd:<command>`.
 - **Alerts**: a face with `alert: true` shows a dot on its icon; a group shows a dot if any child alerts.
-- **Right-click**: Refresh, Edit config…, Reload, Vertical position, Quit.
+- **Right-click**: Customize…, Refresh, Edit dial.json…, Open faces folder, Reload, Quit.
 - `dial://refresh`, `dial://show/<face>`, `dial://music/…` URL scheme.
 
 ## Groups (sub-faces)
@@ -58,6 +58,18 @@ Any executable; interval like `10s`, `5m`, `1h`. It prints one JSON object to st
   face shows "—" and the card shows the error.
 - Example plugins live in `examples/faces/` (github-prs, ci-status, weather via wttr.in).
 
+## Cards made of blocks
+- A plugin may print `card`: text, row, bar, stats, chart, list, image, buttons, toggle, slider. Dial draws them, so
+  every face looks like part of Dial: no HTML, no custom fonts, no backgrounds. That limit is the feature.
+- Touching something re-runs the script with `DIAL_ACTION` / `DIAL_VALUE`; its output is the new state. No daemon,
+  no second protocol.
+- Limits: 16 blocks, 12 items, 4 buttons, 120 points. Pictures only from disk. Unknown blocks are skipped and explained.
+
+## Editor
+- A normal window over the same `dial.json` (never a second source of truth). The real dial is the preview.
+- Every change is saved at once and can be undone; unknown keys survive; the last face cannot be removed.
+- Faces keep a plain string in the file unless they have a custom look.
+
 ## Built-in faces (v0.1)
 | id | shows | adjust | open |
 |---|---|---|---|
@@ -72,7 +84,7 @@ Colors: flat black surfaces, no gradients or tinted glows; color only on data. E
 its accent from the album cover. Typography SF Pro / SF Symbols.
 
 ## Non-goals v0.1
-Nested groups, a plugin gallery, xbar compatibility (v0.2), settings UI beyond "Edit config…".
+Nested groups, a plugin gallery, xbar compatibility (v0.2).
 
 ## Quality bar
 Swift 6, SwiftUI + AppKit panel, macOS 14+, xcodegen. Pure logic (config parsing, plugin output

@@ -22,7 +22,7 @@ The dial rests as a hairline nub on the bezel. Point at the edge and it springs 
 | Click the middle | Play / pause on the music face; opens or closes the card on the others. |
 | Click the card's button (or ⏎) | Runs the face's `open`: a URL, an Apple Shortcut or a shell command. |
 | Click a tile in a *group* | Shows that face's details in the same card; `‹ Group` (or esc) goes back. |
-| Right-click | Refresh, Edit config…, Open faces folder, Reload, Vertical position, Quit. |
+| Right-click | **Customize…**, Refresh, Edit dial.json…, Open faces folder, Reload, Quit. |
 
 A face with `alert: true` shows a breathing dot on its icon; a group shows a dot if any child alerts. Reduce Motion is respected everywhere.
 
@@ -62,6 +62,18 @@ If ad-hoc signing fails on your machine, set `DEVELOPMENT_TEAM` in `project.yml`
 
 Dial is intentionally **not sandboxed**: it runs your plugin scripts and reads `~/.config/dial/`. macOS asks for permission only when a face needs it (Calendar for `meeting`, Automation for `music`).
 
+## Customize
+
+Right-click the dial › **Customize…** (or `open dial://customize`). The dial stays out while the window is open: it is the preview, and every change shows on it at once.
+
+<p align="center"><img src="docs/editor.png" width="560" alt="Customize Dial: the list of faces, and name, group, color and icon of the selected one"></p>
+
+- Drag to reorder, in and out of groups. `+` adds built-in faces, your scripts, or a group; `−` or ⌫ removes. ⌘Z undoes.
+- Give any face another name, color and icon (any SF Symbol, or your own picture).
+- Put the dial on the left or the right edge, at the height you like, and open it at login.
+
+It writes the same `dial.json` described below, keeps anything in it that it does not know, and leaves the previous version in `dial.backup.json`.
+
 ## Configuration
 
 `~/.config/dial/dial.json`, created with these defaults on first launch and **hot-reloaded** when you save it (a broken edit is ignored and flagged in the right-click menu; the previous layout stays):
@@ -78,6 +90,8 @@ Dial is intentionally **not sandboxed**: it runs your plugin scripts and reads `
 
 - A string is a face: a built-in id, or `plugin:<id>` for a script in `~/.config/dial/faces/`.
 - An object with `group` is a group: `icon` is an SF Symbol name, `color` (optional) a hex colour, `faces` its children.
+- `{ "face": "battery", "name": "Juice", "icon": "bolt", "color": "#4ade80" }` is a face with your own look. All but `face` are optional; `iconImage` takes a `.png` or `.pdf` (absolute, or relative to `~/.config/dial/`).
+- `"side": "left"`, next to `faces`, moves the dial to the left edge.
 - Set `DIAL_CONFIG_DIR` to use another folder (handy for trying things out).
 
 ### Built-in faces
@@ -127,6 +141,36 @@ JSON
 | `adjust` | `{value, min, max, step, unit}` | Makes the face adjustable: ⌥ + scroll, and a slider in the card. |
 | `title`, `subtitle`, `openLabel` | string | Optional: the card's headline and muted line, and the button text. |
 
+### Cards
+
+With `card`, a script describes everything under the title: an array of blocks, drawn top to bottom in Dial's look. You choose what goes in; Dial takes care of how it looks.
+
+<p align="center"><img src="docs/card.png" width="330" alt="A water tracker: buttons, last seven days, daily goal"> <img src="docs/card-store.png" width="330" alt="A store: stats, line chart, list, bar and switch"></p>
+
+| `type` | Fields |
+| --- | --- |
+| `text` | `text`, `style`: `title`, `body` (default) or `note` |
+| `row` | `label`, `value` |
+| `bar` | `label`, `value` 0…1, optional `text` (instead of the percentage) and `note` |
+| `stats` | `items`: `[{label, value}]`, side by side |
+| `chart` | `values` (2…120 numbers), `style`: `line` (default) or `bars`, optional `label`, `text`, `range`: `["Mon", "Today"]` |
+| `list` | `items`: `[{title, subtitle, value, icon, open or action}]`, up to 12 |
+| `image` | `path` to a file on this Mac (png, jpg, heic, gif, pdf), `height` 40…240 |
+| `buttons` | `items`: `[{label, icon, primary, open or action}]`, up to 4 |
+| `toggle` | `label`, `on`, `action` |
+| `slider` | `label`, `value`, `min`, `max`, `step`, `unit`, `action` |
+
+`open` works as in the table above. `action` is any word you like: Dial **runs the script again** with `DIAL_ACTION=<word>` (and `DIAL_VALUE=true`/`false` from a toggle, or the number from a slider), and shows whatever it prints. So one script both draws the card and answers it:
+
+```sh
+case "$DIAL_ACTION" in
+  add) echo $((count + 1)) > "$file" ;;
+esac
+# …then print the JSON as usual
+```
+
+See [`water`](examples/faces/water.1h.sh) and [`keep-awake`](examples/faces/keep-awake.30s.sh). A block Dial does not understand is skipped; `-diagnose` says which one and why.
+
 **Adjusting.** If a plugin declares `adjust`, releasing ⌥ (or the slider) re-runs the script with `DIAL_ADJUST=<new value>` in its environment, then refreshes it:
 
 ```sh
@@ -135,10 +179,10 @@ if [ -n "$DIAL_ADJUST" ]; then
 fi
 ```
 
-**Environment**: `DIAL_FACE_ID` (the id from the file name) and `DIAL_APPEARANCE` (`dark` — the dial is always black). `PATH` includes `/opt/homebrew/bin` and `/usr/local/bin`.
+**Environment**: `DIAL_ACTION`, `DIAL_VALUE` and `DIAL_ADJUST` when something was touched; always `DIAL_FACE_ID` (the id from the file name) and `DIAL_APPEARANCE` (`dark` — the dial is always black). `PATH` includes `/opt/homebrew/bin` and `/usr/local/bin`.
 **Limits**: 20 s timeout; stderr is logged (Console, subsystem `io.github.benjagc2002.dial`); invalid JSON, a non-zero exit or a missing `+x` shows the face as "—" and puts the reason in its card.
 
-Ready-made examples are in [`examples/faces/`](examples/faces): `hello` (no dependencies), `github-prs` and `ci-status` (need the GitHub CLI), and `weather` (wttr.in). Copy one, `chmod +x`, and add it to `dial.json`.
+Ready-made examples are in [`examples/faces/`](examples/faces): `hello`, `water` and `keep-awake` (no dependencies), `github-prs` and `ci-status` (need the GitHub CLI), and `weather` (wttr.in). Copy one, `chmod +x`, and add it to `dial.json`.
 
 To check a setup without drawing anything, run `Dial.app/Contents/MacOS/Dial -diagnose`: it loads your config, runs every plugin and the safe built-ins once, and prints what each returned.
 
@@ -161,13 +205,13 @@ To check a setup without drawing anything, run `Dial.app/Contents/MacOS/Dial -di
 
 ```
 Sources/Core   pure logic, unit-tested: geometry, rotation, config and plugin parsing, group summary,
-               adjust stepping, carousel position, music scripts and parsing, built-in maths
+               adjust stepping, card blocks, the editor's list operations, carousel position, music scripts and parsing, built-in maths
 Sources/UI     SwiftUI: dial surface, rim glyphs, readout, knob scale, the card and its music player
 Sources/App    AppKit panels, pointer and scroll handling, face store, built-in faces, plugin runner
 examples/      sample plugins           docs/mockups   the original design mockups
 ```
 
-`Dial.app/Contents/MacOS/Dial -snapshot <dir>` renders every scene offscreen with demo data (add `-frames` for the animation frames); `tools/make-gif.sh` turns them into `docs/dial.gif`. See [DESIGN.md](DESIGN.md) for the full design and its non-goals (nested groups, a plugin gallery, xbar compatibility and a settings UI come later).
+`Dial.app/Contents/MacOS/Dial -snapshot <dir>` renders every scene offscreen with demo data (add `-frames` for the animation frames); `tools/make-gif.sh` turns them into `docs/dial.gif`. See [DESIGN.md](DESIGN.md) for the full design and its non-goals (nested groups, a plugin gallery, xbar compatibility come later).
 
 ## License
 

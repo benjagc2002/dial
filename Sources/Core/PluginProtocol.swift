@@ -23,10 +23,13 @@ struct PluginOutput: Equatable, Sendable {
     var adjust: AdjustSpec?
     var title: String?
     var subtitle: String?
+    var card: [CardBlock] = []
+    /// What was wrong with the card, for `-diagnose` and the log.
+    var warnings: [String] = []
 
     /// Parses one JSON object. Only `value` is required. If the whole output is not JSON, falls back to the
     /// last line that looks like an object, so a script that also prints progress lines still works.
-    static func parse(_ data: Data) -> Result<PluginOutput, PluginParseError> {
+    static func parse(_ data: Data, facesDirectory: URL? = nil) -> Result<PluginOutput, PluginParseError> {
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return .failure(.empty) }
         var object = try? JSONSerialization.jsonObject(with: Data(text.utf8))
@@ -49,42 +52,31 @@ struct PluginOutput: Equatable, Sendable {
             adjust = AdjustSpec(value: v, min: lo, max: hi, step: number(a["step"]) ?? 1,
                                 unit: string(a["unit"]) ?? "")
         }
+        let card = CardParser.parse(dict["card"], facesDirectory: facesDirectory)
         return .success(PluginOutput(
             value: value, caption: string(dict["caption"]), ring: ring, icon: string(dict["icon"]),
             iconImage: string(dict["iconImage"]).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 },
             colorHex: string(dict["color"]).flatMap(HexColor.parse), alert: (dict["alert"] as? Bool) ?? false,
             detail: rows, open: string(dict["open"]), openLabel: string(dict["openLabel"]), adjust: adjust,
-            title: string(dict["title"]), subtitle: string(dict["subtitle"])))
+            title: string(dict["title"]), subtitle: string(dict["subtitle"]),
+            card: card.blocks, warnings: card.warnings))
     }
 
     /// The face a plugin with this id shows.
     func face(id: String, fallbackName: String, facesDirectory: URL? = nil) -> FaceData {
         let name = title ?? fallbackName
-        return FaceData(id: id, name: name, icon: icon ?? "puzzlepiece.extension",
+        var face = FaceData(id: id, name: name, icon: icon ?? "puzzlepiece.extension",
                         colorHex: colorHex ?? FaceColors.plugin, value: value,
                         caption: caption ?? fallbackName, ring: ring, alert: alert, detail: detail,
                         action: FaceAction.parse(open), actionLabel: openLabel, adjust: adjust,
                         headline: title, subheadline: subtitle,
                         iconImage: IconImagePath.resolve(iconImage, relativeTo: facesDirectory))
+        face.card = card; face.warnings = warnings
+        return face
     }
 
-    private static func string(_ any: Any?) -> String? {
-        switch any {
-        case let s as String: return s
-        case let n as NSNumber:
-            if CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
-            return AdjustStepper.format(n.doubleValue)
-        default: return nil
-        }
-    }
-
-    private static func number(_ any: Any?) -> Double? {
-        switch any {
-        case let n as NSNumber where CFGetTypeID(n) != CFBooleanGetTypeID(): return n.doubleValue
-        case let s as String: return Double(s)
-        default: return nil
-        }
-    }
+    private static func string(_ any: Any?) -> String? { JSONValue.string(any) }
+    private static func number(_ any: Any?) -> Double? { JSONValue.number(any) }
 }
 
 /// `<id>.<interval>.<ext>` in `~/.config/dial/faces/`.
@@ -128,10 +120,17 @@ enum IconImagePath {
     /// `~` expands to the home folder; an absolute path stays as is; anything else is relative to the faces
     /// directory (nil directory → the path cannot be resolved). Blank → nil. Only `.png` and `.pdf` are accepted.
     static func resolve(_ raw: String?, relativeTo directory: URL?) -> String? {
-        guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        raw.flatMap { expand($0, relativeTo: directory, extensions: ["png", "pdf"]) }
+    }
+
+    /// Same rules for the pictures inside a card, which may also be photos. URLs are refused: Dial never downloads
+    /// what a script points at.
+    static func expand(_ raw: String, relativeTo directory: URL?,
+                       extensions: Set<String> = ["png", "pdf", "jpg", "jpeg", "heic", "gif"]) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !text.contains("://") else { return nil }
         let expanded = (text as NSString).expandingTildeInPath
-        let ext = (expanded as NSString).pathExtension.lowercased()
-        guard ext == "png" || ext == "pdf" else { return nil }
+        guard extensions.contains((expanded as NSString).pathExtension.lowercased()) else { return nil }
         if expanded.hasPrefix("/") { return URL(fileURLWithPath: expanded).standardizedFileURL.path }
         guard let directory else { return nil }
         return directory.appendingPathComponent(expanded).standardizedFileURL.path

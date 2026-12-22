@@ -17,6 +17,9 @@ struct AdjustSession: Equatable {
 final class DialModel: ObservableObject {
     @Published var tree = DialTree(nodes: [])
     @Published var data: [String: FaceData] = [:]
+    @Published var side = DialSide.right
+    /// Card actions still running, as "face/action".
+    @Published var busy: Set<String> = []
     @Published var nav = DialNavigator(count: 0)
     @Published var hovering = false
     /// Face under the pointer while the mouse button is down (icon scales to 0.92).

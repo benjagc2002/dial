@@ -42,10 +42,11 @@ enum Diagnose {
                 } else {
                     line("face    \(id): unknown"); failures += 1; continue
                 }
+                for w in face.warnings { line("  card    \(id): \(w)") }
                 let ms = Int(Date().timeIntervalSince(started) * 1000)
                 if let error = face.error { failures += 1; line("face    \(id): ERROR \(error) (\(ms) ms)") }
                 else {
-                    line("face    \(id): value=\(face.value) caption=\(face.caption) ring=\(face.ring.map { String(format: "%.2f", $0) } ?? "-") alert=\(face.alert) detail=\(face.detail.count) action=\(face.buttonLabel ?? "-") adjust=\(face.adjust != nil) (\(ms) ms)")
+                    line("face    \(id): value=\(face.value) caption=\(face.caption) ring=\(face.ring.map { String(format: "%.2f", $0) } ?? "-") alert=\(face.alert) detail=\(face.detail.count) card=\(face.card.count) action=\(face.buttonLabel ?? "-") adjust=\(face.adjust != nil) (\(ms) ms)")
                 }
             }
             exit(failures == 0 ? 0 : 1)

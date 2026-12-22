@@ -3,19 +3,26 @@ import Foundation
 /// The configured faces resolved against live data: what the dial and its panel show.
 struct DialTree: Equatable, Sendable {
     var nodes: [FaceNode]
+    var styles: [String: FaceStyle] = [:]
+
+    /// A face as the user wants it to look.
+    func face(_ id: String, data: [String: FaceData]) -> FaceData {
+        let face = data[id] ?? FaceCatalog.placeholder(id: id)
+        return styles[id]?.applied(to: face) ?? face
+    }
 
     /// Faces at the root: leaves as they are, groups summarised.
     func rootFaces(data: [String: FaceData]) -> [FaceData] {
         nodes.map { node in
             switch node {
-            case .face(let id): data[id] ?? FaceCatalog.placeholder(id: id)
+            case .face(let id): face(id, data: data)
             case .group(let g): GroupSummary.make(g, children: children(of: g, data: data))
             }
         }
     }
 
     func children(of group: GroupSpec, data: [String: FaceData]) -> [FaceData] {
-        group.faces.map { data[$0] ?? FaceCatalog.placeholder(id: $0) }
+        group.faces.map { face($0, data: data) }
     }
 
     func groupSpec(at index: Int) -> GroupSpec? {

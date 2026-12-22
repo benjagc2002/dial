@@ -21,7 +21,7 @@ struct DialView: View {
         DialBody(open: model.openProgress ?? (model.hovering ? 1 : 0), position: model.position,
                  adjustMix: model.adjustProgress ?? (model.adjusting ? 1 : 0), faces: model.faces, adjust: model.adjustSession,
                  pressedFace: model.pressedFace, hoveredFace: model.hoveredFace, motion: model.motion, pulse: model.pulse,
-                 pulseOverride: model.pulseProgressOverride)
+                 pulseOverride: model.pulseProgressOverride, mirrored: model.side == .left)
             .frame(width: DialMetrics.windowSize.width, height: DialMetrics.windowSize.height)
             .animation(openAnimation, value: model.hovering)
             .animation(model.motion.pressAnimation, value: model.pressedFace)
@@ -49,6 +49,8 @@ struct DialBody: View, @preconcurrency Animatable {
     var motion: MotionPolicy
     var pulse: PulseEvent?
     var pulseOverride: Double?
+    /// On the left edge the whole dial is drawn mirrored, and its icons and text are mirrored back.
+    var mirrored = false
 
     var animatableData: AnimatablePair<AnimatablePair<Double, Double>, Double> {
         get { AnimatablePair(AnimatablePair(open, position), adjustMix) }
@@ -75,7 +77,7 @@ struct DialBody: View, @preconcurrency Animatable {
                 ZStack {
                     faceLayer(c: c).opacity(1 - adjustMix)
                     if adjustMix > 0.001, let adjust {
-                        AdjustOverlay(session: adjust, motion: motion)
+                        AdjustOverlay(session: adjust, motion: motion, mirrored: mirrored)
                             .opacity(adjustMix)
                     }
                     IndexTick(radius: geo.radius)
@@ -86,6 +88,7 @@ struct DialBody: View, @preconcurrency Animatable {
             }
         }
         .frame(width: DialMetrics.windowSize.width, height: DialMetrics.windowSize.height)
+        .mirrored(mirrored)
         .accessibilityLabel(Text(active.map { "\($0.name): \($0.value)" } ?? "Dial"))
     }
 
@@ -111,17 +114,23 @@ struct DialBody: View, @preconcurrency Animatable {
                 let prox = DialFeedback.proximity(offset: d)
                 let focus = max(0, 1 - abs(d) * 2.2)
                 RimGlyph(face: face, prox: prox, lit: preview == index, motion: motion)
+                    .mirrored(mirrored)
                     .scaleEffect(pressedFace == index ? DialFeedback.pressedScale : 1)
                     .position(DialLayout.facePoint(offset: d, step: step, edge: edge,
                                                    radius: DialMetrics.faceRadius * (0.9 + 0.1 * c)))
                     .opacity(vis * c)
                 Readout(face: face, focused: DialFeedback.isFocused(offset: d), motion: motion,
                         pulse: index == activeIndex && pulse?.faceID == face.id ? pulse : nil, pulseOverride: pulseOverride)
+                    .mirrored(mirrored)
                     .position(x: edge.x - DialStyle.readoutInset, y: edge.y + DialStyle.readoutDrop)
                     .opacity(preview.map { $0 == index ? 1 : 0 } ?? focus * focus * vis * c)
             }
         }
     }
+}
+
+extension View {
+    func mirrored(_ on: Bool) -> some View { scaleEffect(x: on ? -1 : 1, y: 1) }
 }
 
 /// One piece of solid bezel black with a hairline catch-light on the outer arc.
@@ -395,6 +404,7 @@ struct AttentionDot: View {
 struct AdjustOverlay: View {
     var session: AdjustSession
     var motion: MotionPolicy
+    var mirrored = false
 
     var body: some View {
         let edge = DialMetrics.edgePoint
@@ -435,6 +445,7 @@ struct AdjustOverlay: View {
                     .padding(.top, 6)
             }
             .frame(width: 84)
+            .mirrored(mirrored)
             .position(x: edge.x - 44, y: edge.y)
         }
         .animation(motion.reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: session.value)

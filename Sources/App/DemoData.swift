@@ -54,8 +54,28 @@ enum DemoData {
                                     value: "Green", caption: "main", ring: 1,
                                     detail: [DetailRow(label: "Last run", value: "4 min ago")],
                                     action: FaceAction.parse("https://github.com/actions"))
+        let water = """
+        {"value":"6","caption":"of 8 glasses","title":"Water","icon":"drop","color":"#5ac8fa","ring":0.75,"card":[
+        {"type":"text","style":"title","text":"6 of 8 glasses"},{"type":"text","style":"note","text":"2 to go"},
+        {"type":"buttons","items":[{"icon":"minus","action":"remove"},{"label":"Drink one","icon":"drop","action":"add","primary":true}]},
+        {"type":"chart","style":"bars","label":"Last 7 days","values":[5,8,7,4,8,9,6],"range":["Wed","Today"]},
+        {"type":"slider","label":"Daily goal","action":"goal","value":8,"min":4,"max":16}]}
+        """
+        let shop = """
+        {"value":"$248","caption":"Today","title":"Store","icon":"storefront","color":"#4ade80","card":[
+        {"type":"stats","items":[{"label":"Orders","value":"12"},{"label":"Visits","value":"431"},{"label":"Rate","value":"2.8%"}]},
+        {"type":"chart","label":"Sales","text":"$248","values":[90,120,80,160,140,210,190,248],"range":["8 AM","Now"]},
+        {"type":"list","items":[{"title":"Order 1042","subtitle":"2 items","value":"$38","icon":"shippingbox","open":"example.com"},{"title":"Order 1041","subtitle":"1 item","value":"$19","icon":"shippingbox","open":"example.com"}]},
+        {"type":"bar","label":"Monthly goal","value":0.62,"note":"9 days left"},
+        {"type":"toggle","label":"Accepting orders","on":true,"action":"open"}]}
+        """
+        for (id, json) in [("plugin:water", water), ("plugin:store", shop)] {
+            if case .success(let o) = PluginOutput.parse(Data(json.utf8)) { out[id] = o.face(id: id, fallbackName: id) }
+        }
         return out
     }
+
+    static let cardTree = DialTree(nodes: ["focus", "plugin:water", "plugin:store", "music", "battery"].map { .face($0) })
 
     /// Root of the "rest" scene: six faces, Focus in the middle.
     static let restTree = DialTree(nodes: ["meeting", "music", "focus", "battery", "disk", "plugin:github-prs"].map { .face($0) })

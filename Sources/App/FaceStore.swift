@@ -18,11 +18,18 @@ final class PluginProvider: FaceProvider, @unchecked Sendable {
     }
 
     func interval() -> TimeInterval { file.interval }
-    func sample() async -> FaceData { await run(adjust: nil) }
+    func sample() async -> FaceData { await run() }
 
-    func commit(adjust value: Double) async { _ = await run(adjust: value) }
+    func commit(adjust value: Double) async { _ = await run(["DIAL_ADJUST": AdjustStepper.format(value)]) }
 
-    func run(adjust: Double?) async -> FaceData {
+    func act(_ action: String, value: String?) async -> FaceData? {
+        var env = ["DIAL_ACTION": action]
+        env["DIAL_VALUE"] = value
+        return await run(env)
+    }
+
+    /// Runs the script once and reads the face it prints.
+    func run(_ extra: [String: String] = [:]) async -> FaceData {
         let name = FaceCatalog.prettify(file.id)
         let path = directory.appendingPathComponent(file.fileName).path
         func failure(_ message: String) -> FaceData {
@@ -31,15 +38,15 @@ final class PluginProvider: FaceProvider, @unchecked Sendable {
         guard FileManager.default.isExecutableFile(atPath: path) else {
             return failure("“\(file.fileName)” is not executable. Run: chmod +x ~/.config/dial/faces/\(file.fileName)")
         }
-        var env = ["DIAL_FACE_ID": file.id, "DIAL_APPEARANCE": "dark"]
-        if let adjust { env["DIAL_ADJUST"] = AdjustStepper.format(adjust) }
+        let env = ["DIAL_FACE_ID": file.id, "DIAL_APPEARANCE": "dark"].merging(extra) { $1 }
         let out = await ProcessRunner.run(executable: path, environment: env, directory: directory, timeout: Self.timeout)
         if !out.stderr.isEmpty {
             log.notice("\(self.file.fileName, privacy: .public) stderr: \(String(decoding: out.stderr.suffix(400), as: UTF8.self), privacy: .public)")
         }
         guard out.launchError == nil, !out.timedOut else { return failure(out.errorText) }
-        switch PluginOutput.parse(out.stdout) {
+        switch PluginOutput.parse(out.stdout, facesDirectory: directory) {
         case .success(let output):
+            for w in output.warnings { log.notice("\(self.file.fileName, privacy: .public) card: \(w, privacy: .public)") }
             return output.face(id: id, fallbackName: name, facesDirectory: directory)
         case .failure(let error):
             switch error {
@@ -76,6 +83,8 @@ final class FaceStore {
     private var watcher = ConfigWatcher()
     private var reloadWork: DispatchWorkItem?
 
+    /// Every time `dial.json` has been read (the editor follows edits made elsewhere).
+    var onReload: (() -> Void)?
     private(set) var warnings: [String] = []
     private(set) var configError: String?
 
@@ -128,7 +137,12 @@ final class FaceStore {
         }
         for w in warnings { log.notice("config: \(w, privacy: .public)") }
 
-        model.setTree(DialTree(nodes: config.nodes))
+        for (id, style) in config.styles where style.iconImage != nil {
+            config.styles[id]?.iconImage = IconImagePath.resolve(style.iconImage, relativeTo: paths.directory)
+        }
+        model.setTree(DialTree(nodes: config.nodes, styles: config.styles))
+        if model.side != config.side { model.side = config.side }
+        defer { onReload?() }
         let plugins = scanPlugins()
         var active: [String: any FaceProvider] = [:]
         for id in config.allFaceIDs {
@@ -159,7 +173,7 @@ final class FaceStore {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
-    private func scanPlugins() -> [String: PluginFile] {
+    func scanPlugins() -> [String: PluginFile] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: paths.facesDirectory.path)) ?? []
         var out: [String: PluginFile] = [:]
         for name in names.sorted() {
@@ -236,6 +250,20 @@ final class FaceStore {
         Task { [weak self] in
             await provider.commit(adjust: value)
             await MainActor.run { self?.refresh(faceID) }
+        }
+    }
+
+    /// A button, toggle or slider in a plugin's card. The script runs again and its answer is shown as is.
+    func act(faceID: String, action: String, value: String?) {
+        guard let provider = providers[faceID] else { return }
+        let key = "\(faceID)/\(action)"
+        guard model.busy.insert(key).inserted else { return }
+        epoch[faceID, default: 0] += 1
+        Task { [weak self] in
+            let face = await provider.act(action, value: value)
+            guard let self else { return }
+            self.model.busy.remove(key)
+            if let face { self.epoch[faceID, default: 0] += 1; self.model.setFace(face) } else { self.refresh(faceID) }
         }
     }
 

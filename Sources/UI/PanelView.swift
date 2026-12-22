@@ -22,25 +22,31 @@ struct PanelActions {
     var music: (MusicCommand) -> Void = { _ in }
     var route: (PanelRoute) -> Void = { _ in }
     var cardHeight: (CGFloat) -> Void = { _ in }
+    var open: (FaceAction) -> Void = { _ in }
+    var act: (_ faceID: String, _ action: String, _ value: String?) -> Void = { _, _, _ in }
 }
 
-/// The card to the left of the dial. It stays put while you turn the dial; only its contents change.
+/// The card beside the dial. It stays put while you turn the dial; only its contents change.
 struct PanelRoot: View {
     @ObservedObject var model: DialModel
     var actions = PanelActions()
     @State private var height: CGFloat = 160
+    @State private var natural: CGFloat = 0
+    /// Taller cards scroll.
+    static let maxContent: CGFloat = 500
 
     var body: some View {
         let shown = model.panelVisible
         let still = model.motion.reduceMotion
+        let toward: CGFloat = model.side == .right ? 1 : -1   // where the dial is
         ZStack {
             if model.panelMounted, let face = model.activeFace {
                 card(face)
                     .position(x: PanelMetrics.windowSize.width / 2,
                               y: PanelLayout.cardCentre(anchor: model.panelAnchorY, cardHeight: height,
                                                         windowHeight: PanelMetrics.windowSize.height, margin: 10))
-                    .scaleEffect(shown || still ? 1 : 0.94, anchor: UnitPoint(x: 1, y: 0.5))
-                    .offset(x: shown || still ? 0 : 14)
+                    .scaleEffect(shown || still ? 1 : 0.94, anchor: UnitPoint(x: toward > 0 ? 1 : 0, y: 0.5))
+                    .offset(x: shown || still ? 0 : 14 * toward)
                     .opacity(shown ? 1 : 0)
                     .animation(still ? .easeOut(duration: 0.12) : .spring(response: 0.32, dampingFraction: 0.86), value: shown)
             }
@@ -53,7 +59,15 @@ struct PanelRoot: View {
         let child = model.panelChild
         let subject = child ?? face
         let shape = RoundedRectangle(cornerRadius: PanelMetrics.corner, style: .continuous)
-        return PanelContent(face: subject, parent: child == nil ? nil : face, children: model.panelChildren, actions: actions)
+        let content = PanelContent(face: subject, parent: child == nil ? nil : face, children: model.panelChildren, busy: model.busy, actions: actions)
+            .frame(width: PanelMetrics.cardWidth - 2 * PanelMetrics.padding, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { g in
+                Color.clear.onAppear { natural = g.size.height }.onChange(of: g.size.height) { _, h in natural = h }
+            })
+        return Group {
+            if natural > Self.maxContent { ScrollView(showsIndicators: false) { content }.frame(height: Self.maxContent) } else { content }
+        }
             .id("\(face.id)/\(child?.id ?? "")")
             .transition(.opacity)
             .padding(PanelMetrics.padding)
@@ -84,6 +98,7 @@ struct PanelContent: View {
     /// The group this face was opened from; draws the way back.
     var parent: FaceData?
     var children: [FaceData]
+    var busy: Set<String> = []
     var actions: PanelActions
 
     var body: some View {
@@ -94,6 +109,8 @@ struct PanelContent: View {
                 header
                 if face.isGroup {
                     GroupTiles(children: children) { actions.route(.child($0)) }
+                } else if !face.card.isEmpty {
+                    CardView(face: face, busy: busy, actions: actions)
                 } else {
                     FaceBody(face: face, actions: actions)
                 }
@@ -198,7 +215,7 @@ struct FaceBody: View {
                 FocusPresets(tint: Palette.face(face), current: face.adjust.map { Int($0.value) },
                              running: face.ring ?? 0 > 0, start: actions.focus)
             } else if let spec = face.adjust {
-                AdjustSlider(face: face, spec: spec, commit: { actions.adjust(face.id, $0) })
+                AdjustSlider(label: face.name, tint: Palette.face(face), spec: spec, commit: { actions.adjust(face.id, $0) })
             }
 
             if !face.detail.isEmpty {
@@ -219,14 +236,7 @@ struct FaceBody: View {
 
             // The focus presets already start it: the button is only for stopping.
             if let label = face.buttonLabel, !(face.id == "focus" && face.action == .dial("focus/start")) {
-                Button { actions.run(face) } label: {
-                    Text(label)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.onColor(face.colorHex))
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Palette.face(face)))
-                }
-                .buttonStyle(PressStyle())
+                PrimaryButton(face: face, label: label) { actions.run(face) }
             }
         }
     }
@@ -259,6 +269,23 @@ struct DetailLine: View {
     }
 }
 
+struct PrimaryButton: View {
+    var face: FaceData
+    var label: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.onColor(face.colorHex))
+                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Palette.face(face)))
+        }
+        .buttonStyle(PressStyle())
+    }
+}
+
 struct FocusPresets: View {
     var tint: Color
     var current: Int?
@@ -287,7 +314,10 @@ struct FocusPresets: View {
 }
 
 struct AdjustSlider: View {
-    var face: FaceData
+    var label: String
+    /// Shown over the slider, before the value ("Goal   2 L").
+    var title: String?
+    var tint: Color
     var spec: AdjustSpec
     var commit: (Double) -> Void
     @State private var dragging: Double?
@@ -295,9 +325,13 @@ struct AdjustSlider: View {
     var body: some View {
         let value = dragging ?? spec.value
         VStack(alignment: .leading, spacing: 6) {
-            Text(AdjustStepper.format(value) + (spec.unit.isEmpty ? "" : spec.unit == "%" ? "%" : " \(spec.unit)"))
-                .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(Palette.secondary)
-            TrackSlider(fraction: (value - spec.min) / (spec.max - spec.min), tint: Palette.face(face), label: face.name) { f, done in
+            HStack {
+                if let title, !title.isEmpty { Text(title).foregroundStyle(Palette.muted); Spacer(minLength: 4) }
+                Text(AdjustStepper.format(value) + (spec.unit.isEmpty ? "" : spec.unit == "%" ? "%" : " \(spec.unit)"))
+                    .monospacedDigit().foregroundStyle(Palette.secondary)
+            }
+            .font(.system(size: 12.5, weight: .medium))
+            TrackSlider(fraction: (value - spec.min) / (spec.max - spec.min), tint: tint, label: label) { f, done in
                 let v = AdjustStepper.snapped(spec.min + f * (spec.max - spec.min), min: spec.min, max: spec.max, step: spec.step)
                 dragging = done ? nil : v
                 if done { commit(v) }
