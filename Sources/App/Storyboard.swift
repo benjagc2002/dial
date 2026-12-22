@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The frames of the README animation: open → knob → rotate → enter a group → leave it.
+/// The frames of the README animation: open → knob → rotate → music → a group → one of its faces.
 /// Each frame is a still of the real views at an interpolated state; `hold` is how many 1/12 s ticks it lasts.
 @MainActor
 enum Storyboard {
@@ -21,15 +21,16 @@ enum Storyboard {
             let m = DialModel()
             m.tree = tree
             m.data = d ?? data
-            m.nav = DialNavigator(root: tree.shapes)
+            m.nav = DialNavigator(count: tree.nodes.count)
             m.nav.set(position: position)
             m.hovering = open != 0
             m.openProgress = open
             return m
         }
-        func rootSnapshot(position: Double) -> LevelSnapshot {
-            let m = model(position: position)
-            return LevelSnapshot(faces: m.faces, position: position, inGroup: false)
+        func card(_ m: DialModel, child: String? = nil) -> SnapshotScene {
+            m.panelMounted = true; m.panelVisible = true
+            m.panelRoute = child.map { .child($0) } ?? .face
+            return SnapshotScene(model: m)
         }
         func session(_ value: Double) -> AdjustSession {
             let f = data["focus"]!
@@ -57,35 +58,21 @@ enum Storyboard {
             return SnapshotScene(model: m) }
         add(8) { SnapshotScene(model: model(data: started)) }
 
-        // 3. Rotate: Focus → Meeting → System, with a bubble where it settles.
-        for p in [0.25, 0.5, 0.75] { add(1) { SnapshotScene(model: model(data: started, position: p)) } }
-        add(5) { SnapshotScene(model: model(data: started, position: 1), bubble: data["meeting"]) }
-        for p in [1.25, 1.5, 1.75] { add(1) { SnapshotScene(model: model(data: started, position: p)) } }
-        add(10) { let m = model(data: started, position: 2); return SnapshotScene(model: m, bubble: m.activeFace) }
+        // 3. Rotate Focus → Meeting → System → Music; the card follows.
+        for p in [0.25, 0.5, 0.75] { add(1) { card(model(data: started, position: p)) } }
+        add(6) { card(model(data: started, position: 1)) }
+        for p in [1.25, 1.5, 1.75] { add(1) { card(model(data: started, position: p)) } }
+        add(9) { card(model(data: started, position: 2)) }
 
-        // 4. Enter the System group: the arc cross-fades to its children.
-        for b in [0.2, 0.45, 0.7, 1.0] {
-            add(b == 1 ? 3 : 1) { let m = model(data: started, position: 2)
-                m.previous = rootSnapshot(position: 2); m.levelDirection = 1; m.blend = b
-                m.nav.enter(); m.nav.set(position: 0)
-                return SnapshotScene(model: m, crumb: m.breadcrumb) }
-        }
-        for p in [0.35, 0.7, 1.0] {
-            add(p == 1 ? 12 : 1) { let m = model(data: started, position: 2); m.nav.enter(); m.nav.set(position: p)
-                return SnapshotScene(model: m, crumb: m.breadcrumb) }
-        }
+        // 4. A tile opens its details in the same card, and back.
+        add(12) { card(model(data: started, position: 2), child: "battery") }
+        add(5) { card(model(data: started, position: 2)) }
+        for p in [2.25, 2.5, 2.75] { add(1) { card(model(data: started, position: p)) } }
+        add(16) { card(model(data: started, position: 3)) }
 
-        // 5. Back (chevron / esc): the root returns with System under the pointer.
-        for b in [0.2, 0.45, 0.7, 1.0] {
-            add(b == 1 ? 10 : 1) { let m = model(data: started, position: 2)
-                let g = model(data: started, position: 2); g.nav.enter(); g.nav.set(position: 1)
-                m.previous = LevelSnapshot(faces: g.faces, position: 1, inGroup: true)
-                m.levelDirection = -1; m.blend = b
-                return SnapshotScene(model: m) }
-        }
-        // 6. Pointer leaves: it closes back into the bezel.
-        for o in [0.6, 0.25] { add(1) { SnapshotScene(model: model(data: started, position: 2, open: o)) } }
-        add(10) { SnapshotScene(model: model(data: started, position: 2, open: 0)) }
+        // 5. Pointer leaves: it closes back into the bezel.
+        for o in [0.6, 0.25] { add(1) { SnapshotScene(model: model(data: started, position: 3, open: o)) } }
+        add(10) { SnapshotScene(model: model(data: started, position: 3, open: 0)) }
         return out
     }
 }

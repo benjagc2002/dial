@@ -15,6 +15,8 @@ enum Palette {
     static let track = Color(hex: 0x2A2A30)
     static let inactive = Color(hex: 0x8A8F99)
     static let secondary = Color(hex: 0xC7C7CC)
+    /// Secondary text inside the panel.
+    static let muted = Color(hex: 0xA6ABB5)
     static let alert = Color(hex: FaceColors.alert)
     static let error = Color(hex: 0xFF6B5E)
 

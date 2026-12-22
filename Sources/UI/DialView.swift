@@ -3,7 +3,7 @@ import SwiftUI
 
 enum DialStyle {
     /// Active-face readout, measured in from the screen edge.
-    static let readoutInset: CGFloat = 42
+    static let readoutInset = DialLayout.readoutInset
     /// Drops the stack so the tile sits level with the index and the active glyph.
     static let readoutDrop: CGFloat = 4
     static let ringSide: CGFloat = 50
@@ -18,15 +18,15 @@ struct DialView: View {
     @ObservedObject var model: DialModel
 
     var body: some View {
-        DialBody(open: model.openProgress ?? (model.hovering ? 1 : 0), position: model.position, blend: model.blend,
-                 adjustMix: model.adjustProgress ?? (model.adjusting ? 1 : 0), faces: model.faces, previous: model.previous,
-                 direction: model.levelDirection, inGroup: model.nav.inGroup, adjust: model.adjustSession,
-                 pressedFace: model.pressedFace, motion: model.motion, pulse: model.pulse,
+        DialBody(open: model.openProgress ?? (model.hovering ? 1 : 0), position: model.position,
+                 adjustMix: model.adjustProgress ?? (model.adjusting ? 1 : 0), faces: model.faces, adjust: model.adjustSession,
+                 pressedFace: model.pressedFace, hoveredFace: model.hoveredFace, motion: model.motion, pulse: model.pulse,
                  pulseOverride: model.pulseProgressOverride)
             .frame(width: DialMetrics.windowSize.width, height: DialMetrics.windowSize.height)
             .animation(openAnimation, value: model.hovering)
             .animation(model.motion.pressAnimation, value: model.pressedFace)
             .animation(model.motion.levelAnimation, value: model.adjusting)
+            .animation(.easeOut(duration: 0.14), value: model.hoveredFace)
     }
 
     private var openAnimation: Animation? {
@@ -36,29 +36,23 @@ struct DialView: View {
     }
 }
 
-/// Everything that depends on how open the dial is, where the carousel stands, which level is showing and
-/// whether the knob is in use; all four animate per frame.
+/// Everything that depends on how open the dial is, where the carousel stands, and whether the knob is
+/// in use; all three animate per frame.
 struct DialBody: View, @preconcurrency Animatable {
     var open: Double
     var position: Double
-    var blend: Double
     var adjustMix: Double
     var faces: [FaceData]
-    var previous: LevelSnapshot?
-    var direction: Double
-    var inGroup: Bool
     var adjust: AdjustSession?
     var pressedFace: Int?
+    var hoveredFace: Int?
     var motion: MotionPolicy
     var pulse: PulseEvent?
     var pulseOverride: Double?
 
-    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>> {
-        get { AnimatablePair(AnimatablePair(open, position), AnimatablePair(blend, adjustMix)) }
-        set {
-            open = newValue.first.first; position = newValue.first.second
-            blend = newValue.second.first; adjustMix = newValue.second.second
-        }
+    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, Double> {
+        get { AnimatablePair(AnimatablePair(open, position), adjustMix) }
+        set { open = newValue.first.first; position = newValue.first.second; adjustMix = newValue.second }
     }
 
     var body: some View {
@@ -67,9 +61,8 @@ struct DialBody: View, @preconcurrency Animatable {
         let c = max(0, min(1, (open - 0.45) / 0.55))
         let edge = DialMetrics.edgePoint
         let active = faces.indices.contains(activeIndex) ? faces[activeIndex] : nil
-        let tint = adjustMix > 0.5 ? (adjust.map { Color(hex: $0.colorHex) } ?? .clear) : (active.map(Palette.face) ?? .clear)
         ZStack {
-            DialSurface(geometry: geo, tint: tint, open: open)
+            DialSurface(geometry: geo, open: open)
 
             // Resting hint: a short line in the active face's colour (yellow if something needs attention).
             Capsule()
@@ -80,14 +73,7 @@ struct DialBody: View, @preconcurrency Animatable {
 
             if c > 0.001 {
                 ZStack {
-                    let faceMix = 1 - adjustMix
-                    levelLayer(faces: faces, position: position, inGroup: inGroup, c: c,
-                               opacity: blend * faceMix, scale: (1 - direction * 0.12) + direction * 0.12 * blend,
-                               live: true)
-                    if let previous, blend < 0.999 {
-                        levelLayer(faces: previous.faces, position: previous.position, inGroup: previous.inGroup, c: c,
-                                   opacity: (1 - blend) * faceMix, scale: 1 + direction * 0.12 * blend, live: false)
-                    }
+                    faceLayer(c: c).opacity(1 - adjustMix)
                     if adjustMix > 0.001, let adjust {
                         AdjustOverlay(session: adjust, motion: motion)
                             .opacity(adjustMix)
@@ -104,7 +90,7 @@ struct DialBody: View, @preconcurrency Animatable {
     }
 
     private var activeIndex: Int {
-        inGroup ? max(0, min(faces.count - 1, Int(position.rounded()))) : DialRotation.nearestFace(position: position, count: faces.count)
+        DialRotation.nearestFace(position: position, count: faces.count)
     }
 
     private func nubColor(_ active: FaceData?) -> Color {
@@ -112,49 +98,35 @@ struct DialBody: View, @preconcurrency Animatable {
         return active.map(Palette.face) ?? .gray
     }
 
-    /// One level's glyphs on the rim, its readouts in the middle and (inside a group) the back chevron.
-    @ViewBuilder
-    private func levelLayer(faces: [FaceData], position: Double, inGroup: Bool, c: Double, opacity: Double,
-                            scale: Double, live: Bool) -> some View {
+    /// The glyphs on the rim and, in the middle, the active face's readout (or a preview of the one hovered).
+    private func faceLayer(c: Double) -> some View {
         let edge = DialMetrics.edgePoint
         let count = faces.count
-        let step = inGroup ? 40.0 : DialRotation.stepDegrees(count: count)
-        let activeIdx = inGroup ? max(0, min(count - 1, Int(position.rounded()))) : DialRotation.nearestFace(position: position, count: count)
-        ZStack {
+        let step = DialRotation.stepDegrees(count: count)
+        let preview = hoveredFace.flatMap { $0 != activeIndex && faces.indices.contains($0) ? $0 : nil }
+        return ZStack {
             ForEach(Array(faces.enumerated()), id: \.offset) { index, face in
-                let d = inGroup ? DialRotation.groupSlotOffset(face: index, position: position)
-                                : DialRotation.slotOffset(face: index, position: position, count: count)
-                let vis = inGroup ? DialRotation.groupVisibility(offset: d) : DialRotation.visibility(offset: d, count: count)
+                let d = DialRotation.slotOffset(face: index, position: position, count: count)
+                let vis = DialRotation.visibility(offset: d, count: count)
                 let prox = DialFeedback.proximity(offset: d)
                 let focus = max(0, 1 - abs(d) * 2.2)
-                let pressed = live && pressedFace == index ? DialFeedback.pressedScale : 1
-                RimGlyph(face: face, prox: prox, motion: motion)
-                    .scaleEffect(pressed)
+                RimGlyph(face: face, prox: prox, lit: preview == index, motion: motion)
+                    .scaleEffect(pressedFace == index ? DialFeedback.pressedScale : 1)
                     .position(DialLayout.facePoint(offset: d, step: step, edge: edge,
                                                    radius: DialMetrics.faceRadius * (0.9 + 0.1 * c)))
                     .opacity(vis * c)
                 Readout(face: face, focused: DialFeedback.isFocused(offset: d), motion: motion,
-                        pulse: index == activeIdx && live && pulse?.faceID == face.id ? pulse : nil,
-                        pulseOverride: live ? pulseOverride : nil)
+                        pulse: index == activeIndex && pulse?.faceID == face.id ? pulse : nil, pulseOverride: pulseOverride)
                     .position(x: edge.x - DialStyle.readoutInset, y: edge.y + DialStyle.readoutDrop)
-                    .opacity(focus * focus * vis * c)
-            }
-            if inGroup {
-                BackChevron()
-                    .position(DialLayout.chevronPoint(edge: edge))
-                    .opacity(c)
+                    .opacity(preview.map { $0 == index ? 1 : 0 } ?? focus * focus * vis * c)
             }
         }
-        .opacity(opacity)
-        .scaleEffect(scale, anchor: UnitPoint(x: 1, y: 0.5))
     }
 }
 
-/// One piece of solid bezel black with a faint wash of the active face's colour toward the middle, and a
-/// hairline catch-light on the outer arc.
+/// One piece of solid bezel black with a hairline catch-light on the outer arc.
 struct DialSurface: View {
     var geometry: BulgeGeometry
-    var tint: Color
     var open: Double
 
     var body: some View {
@@ -162,12 +134,6 @@ struct DialSurface: View {
         let r = geometry.radius
         ZStack {
             shape.fill(Color.black)
-            shape.fill(
-                RadialGradient(colors: [tint.opacity(0.26), tint.opacity(0.07), .clear],
-                               center: UnitPoint(x: 0.82, y: 0.5), startRadius: 0, endRadius: max(r, 1))
-            )
-            .opacity(min(1, open * 1.5))
-            .animation(.easeInOut(duration: 0.3), value: tint)
             CatchLight(radius: r)
                 .opacity(max(0, min(1, open * 1.3)))
         }
@@ -201,14 +167,16 @@ struct CatchLight: View {
 struct RimGlyph: View {
     var face: FaceData
     var prox: Double
+    /// The pointer rests on it.
+    var lit = false
     var motion: MotionPolicy
 
     var body: some View {
         let tint = Palette.face(face)
         ZStack(alignment: .topTrailing) {
-            FaceGlyph(symbol: face.icon, imagePath: face.iconImage, size: 15 + 4 * prox)
-                .foregroundStyle(prox > 0.5 ? tint : Color(hex: 0x8A8F99))
-                .opacity(0.5 + 0.5 * prox)
+            FaceGlyph(symbol: face.icon, imagePath: face.iconImage, size: 15 + 4 * max(prox, lit ? 0.6 : 0))
+                .foregroundStyle(prox > 0.5 || lit ? tint : Color(hex: 0x8A8F99))
+                .opacity(lit ? 1 : 0.75 + 0.25 * prox)
                 .frame(width: 26, height: 26)
             if face.alert {
                 AttentionDot(color: face.isGroup ? Palette.alert : tint, motion: motion)
@@ -218,19 +186,7 @@ struct RimGlyph: View {
     }
 }
 
-/// The back chevron at the top of the arc, inside a group.
-struct BackChevron: View {
-    var body: some View {
-        ZStack {
-            Circle().fill(Color(hex: 0x1C1C22))
-            Circle().strokeBorder(Color(hex: 0x3A3A42), lineWidth: 0.8)
-            Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-        }
-        .frame(width: 24, height: 24)
-    }
-}
-
-/// The active face: symbol (or, for a group, its child count) on a round tile inside a ring that is the
+/// The active face: symbol (or the album cover) on a round tile inside a ring that is the
 /// progress, the value, and a caption. Bounces a touch on every detent.
 struct Readout: View {
     var face: FaceData
@@ -253,13 +209,12 @@ struct Readout: View {
                         .frame(width: DialStyle.ringSide, height: DialStyle.ringSide)
                 }
                 Circle()
-                    .fill(LinearGradient(colors: [Color(hex: 0x232326), Color(hex: 0x050506)], startPoint: .top, endPoint: .bottom))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8))
+                    .fill(Color(hex: 0x1A1A1D))
                     .frame(width: DialStyle.tileSide, height: DialStyle.tileSide)
-                if let group = face.group {
-                    Text("\(group.segments.count)")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
+                if let art = face.music?.now?.artworkPath, let image = CoverCache.image(at: art) {
+                    Image(nsImage: image).resizable().scaledToFill()
+                        .frame(width: DialStyle.tileSide + 2, height: DialStyle.tileSide + 2)
+                        .clipShape(Circle())
                 } else {
                     FaceGlyph(symbol: face.icon, imagePath: face.iconImage, size: 16)
                         .foregroundStyle(tint)
@@ -268,19 +223,28 @@ struct Readout: View {
             .scaleEffect(1 + 0.07 * b)
             .padding(.bottom, 4)
 
-            RollingValue(text: face.value, focused: focused, animated: motion.numberRollEnabled)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .frame(width: 66)
+            if let now = face.music?.now {
+                // A song title is text, not a number: two small lines instead of one big one.
+                Text(now.title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .frame(width: 78)
+            } else {
+                RollingValue(text: face.value, focused: focused, animated: motion.numberRollEnabled)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .frame(width: 72)
+            }
 
-            Text(face.caption.uppercased())
-                .font(.system(size: 8, weight: .semibold))
-                .tracking(0.5)
-                .foregroundStyle(Palette.inactive)
+            Text(face.caption)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Palette.muted)
                 .lineLimit(1)
-                .minimumScaleFactor(0.55)
-                .frame(width: 70)
+                .minimumScaleFactor(0.8)
+                .frame(width: 76)
                 .padding(.top, 1)
         }
         .onChange(of: pulse) { _, new in
@@ -461,11 +425,11 @@ struct AdjustOverlay: View {
                     .foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.5)
                 Text(caption)
-                    .font(.system(size: 8.5, weight: .semibold)).tracking(0.5)
+                    .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(tint)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Text(session.hint)
-                    .font(.system(size: 8))
+                    .font(.system(size: 9))
                     .foregroundStyle(Palette.inactive)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .padding(.top, 6)
@@ -481,7 +445,7 @@ struct AdjustOverlay: View {
 
     private var caption: String {
         let unit = session.spec.unit
-        return (unit.isEmpty ? session.faceName : "\(unit) of \(session.faceName)").uppercased()
+        return unit.isEmpty ? session.faceName : "\(unit) of \(session.faceName)"
     }
 
     /// Arc along the knob radius between two positions of the scale (0 = minimum, 1 = maximum).

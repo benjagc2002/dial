@@ -64,7 +64,7 @@ struct PluginOutput: Equatable, Sendable {
                         colorHex: colorHex ?? FaceColors.plugin, value: value,
                         caption: caption ?? fallbackName, ring: ring, alert: alert, detail: detail,
                         action: FaceAction.parse(open), actionLabel: openLabel, adjust: adjust,
-                        bubbleTitle: title, bubbleSubtitle: subtitle,
+                        headline: title, subheadline: subtitle,
                         iconImage: IconImagePath.resolve(iconImage, relativeTo: facesDirectory))
     }
 

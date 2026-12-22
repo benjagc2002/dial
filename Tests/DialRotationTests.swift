@@ -122,15 +122,6 @@ final class DialRotationTests: XCTestCase {
         XCTAssertEqual(hidden.count, 2)
     }
 
-    func testGroupOffsetsDoNotWrap() {
-        XCTAssertEqual(DialRotation.groupSlotOffset(face: 3, position: 0), 3)
-        XCTAssertEqual(DialRotation.groupSlotOffset(face: 0, position: 2), -2)
-        XCTAssertEqual(DialRotation.groupVisibility(offset: 0), 1)
-        XCTAssertEqual(DialRotation.groupVisibility(offset: 2), 1)
-        XCTAssertEqual(DialRotation.groupVisibility(offset: 2.25), 0.5, accuracy: 1e-9)
-        XCTAssertEqual(DialRotation.groupVisibility(offset: -1.5), 0, accuracy: 1e-9)
-    }
-
     func testLayoutFacePointAndHitTest() {
         let edge = DialMetrics.edgePoint
         let active = DialLayout.facePoint(offset: 0, edge: edge)
@@ -147,13 +138,5 @@ final class DialRotationTests: XCTestCase {
         let below = DialLayout.facePoint(offset: 1, edge: edge)
         XCTAssertEqual(DialLayout.faceIndex(at: below, slots: slots, step: 40), 1)
         XCTAssertNil(DialLayout.faceIndex(at: CGPoint(x: 2, y: 2), slots: slots, step: 40))
-    }
-
-    func testChevronSitsAboveTheFaces() {
-        let edge = DialMetrics.edgePoint
-        let chevron = DialLayout.chevronPoint(edge: edge)
-        XCTAssertLessThan(chevron.y, edge.y)
-        XCTAssertTrue(DialLayout.hitsChevron(chevron, edge: edge))
-        XCTAssertFalse(DialLayout.hitsChevron(DialLayout.facePoint(offset: 0, edge: edge), edge: edge))
     }
 }

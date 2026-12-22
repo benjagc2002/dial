@@ -64,30 +64,6 @@ final class BuiltinTests: XCTestCase {
         XCTAssertEqual(BuiltinMath.remaining(until: now.addingTimeInterval(-5), now: now), 0)
     }
 
-    func testNowPlayingParsing() {
-        let line = "Music\tplaying\tSong A\tArtist B\t30.5\t200\n"
-        let np = BuiltinMath.parseNowPlaying(line)
-        XCTAssertEqual(np?.title, "Song A")
-        XCTAssertEqual(np?.artist, "Artist B")
-        XCTAssertEqual(np?.progress ?? 0, 30.5 / 200, accuracy: 1e-9)
-        XCTAssertEqual(np?.isPlaying, true)
-        XCTAssertEqual(BuiltinMath.parseNowPlaying("Music\tpaused\tT\tA\t1,5\t0")?.progress, nil)
-        XCTAssertNil(BuiltinMath.parseNowPlaying(""))
-        XCTAssertNil(BuiltinMath.parseNowPlaying("Music\tdancing\tT\tA\t1\t2"))
-    }
-
-    func testMusicAnswerWithAndWithoutAPlayer() {
-        let both = BuiltinMath.parseMusic("45\tMusic\tplaying\tSong A\tArtist B\t10\t100\n")
-        XCTAssertEqual(both.volume, 45)
-        XCTAssertEqual(both.nowPlaying?.title, "Song A")
-        let none = BuiltinMath.parseMusic("45\n")
-        XCTAssertEqual(none.volume, 45)
-        XCTAssertNil(none.nowPlaying)
-        let junk = BuiltinMath.parseMusic("")
-        XCTAssertNil(junk.volume)
-        XCTAssertNil(junk.nowPlaying)
-    }
-
     func testSystemNumbers() {
         XCTAssertEqual(BuiltinMath.cpuLoad(busyDelta: 30, totalDelta: 120), 0.25)
         XCTAssertEqual(BuiltinMath.cpuLoad(busyDelta: 5, totalDelta: 0), 0)

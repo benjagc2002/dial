@@ -66,6 +66,12 @@ final class FaceStore {
     private var providers: [String: any FaceProvider] = [:]
     private var nextDue: [String: Date] = [:]
     private var inFlight: Set<String> = []
+    /// Bumped by every user command: a sample that started before it is stale and gets dropped.
+    private var epoch: [String: Int] = [:]
+    /// Refreshes asked for while a sample was running: taken again as soon as it ends.
+    private var refreshAgain: Set<String> = []
+    private var pendingVolume: Int?
+    private var sendingVolume = false
     private var timer: Timer?
     private var watcher = ConfigWatcher()
     private var reloadWork: DispatchWorkItem?
@@ -80,6 +86,19 @@ final class FaceStore {
 
     func start() {
         reloadConfig()
+        music.onChange = { [weak self] in Task { @MainActor in self?.refresh("music") } }
+        for player in MusicPlayer.allCases {
+            // The players announce every track change themselves, so the card is never a poll behind.
+            DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name(player.changeNotification), object: nil, queue: .main) { [weak self] note in
+                    let playing = note.userInfo?["Player State"] as? String == "Playing"
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        if playing { self.music.follow(player) }
+                        self.refresh("music")
+                    }
+                }
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -180,14 +199,17 @@ final class FaceStore {
 
     private func sample(_ id: String, _ provider: any FaceProvider) {
         inFlight.insert(id)
+        let started = epoch[id, default: 0]
         Task { [weak self] in
             let face = await provider.sample()
             await MainActor.run {
                 guard let self else { return }
                 self.inFlight.remove(id)
                 guard self.providers[id] != nil else { return }
+                guard started == self.epoch[id, default: 0] else { self.nextDue[id] = Date(); return }
                 self.model.setFace(face)
-                self.nextDue[id] = Date().addingTimeInterval(provider.interval())
+                let again = self.refreshAgain.remove(id) != nil
+                self.nextDue[id] = again ? Date() : Date().addingTimeInterval(provider.interval())
             }
         }
     }
@@ -201,16 +223,52 @@ final class FaceStore {
     func refresh(_ id: String) {
         guard let p = providers[id] else { return }
         nextDue[id] = Date()
-        if !inFlight.contains(id) { sample(id, p) }
+        if inFlight.contains(id) { refreshAgain.insert(id) } else { sample(id, p) }
     }
 
     // MARK: Actions
 
     func commitAdjust(faceID: String, value: Double) {
         guard let provider = providers[faceID] else { return }
+        if faceID == "music" { send(.volume(Int(value))); return }
+        epoch[faceID, default: 0] += 1
+        model.data[faceID]?.adjust?.value = value
         Task { [weak self] in
             await provider.commit(adjust: value)
             await MainActor.run { self?.refresh(faceID) }
+        }
+    }
+
+    func startFocus(minutes: Int) { focus.start(minutes: Double(minutes)); refresh("focus") }
+
+    /// A music control: the card shows the result at once, then the player is asked to confirm it.
+    func send(_ command: MusicCommand) {
+        epoch["music", default: 0] += 1
+        if let now = model.data["music"]?.music?.now {
+            let next = now.applying(command, now: Date())
+            model.data["music"]?.music?.now = next
+            model.data["music"]?.adjust?.value = Double(next.volume)
+        }
+        if case .use(let player) = command { model.data["music"]?.music?.player = player }
+        if case .volume(let v) = command {
+            // Dragging sends many: one script at a time, always with the latest value.
+            pendingVolume = v
+            guard !sendingVolume else { return }
+            sendingVolume = true
+            Task { [weak self] in
+                while let self, let v = self.pendingVolume {
+                    self.pendingVolume = nil
+                    await self.music.perform(.volume(v))
+                }
+                self?.sendingVolume = false
+                self?.refresh("music")
+            }
+            return
+        }
+        Task { [weak self] in
+            await self?.music.perform(command)
+            try? await Task.sleep(for: .milliseconds(250))   // the player needs a beat to report its new state
+            self?.refresh("music")
         }
     }
 
@@ -229,7 +287,7 @@ final class FaceStore {
         }
     }
 
-    /// `dial://<what>`: refresh, focus/start, focus/stop, music/playpause.
+    /// `dial://<what>`: refresh, focus/start, focus/stop, music/playpause, music/next, music/previous.
     func runInternal(_ what: String) {
         switch what.lowercased() {
         case "refresh": refreshAll()
@@ -237,10 +295,9 @@ final class FaceStore {
         case "focus/stop": focus.stop(); refresh("focus")
         case "focus/start": focus.start(minutes: focus.lastMinutes); refresh("focus")
         case "music/playpause":
-            Task { [weak self] in
-                await self?.music.playPause()
-                await MainActor.run { self?.refresh("music") }
-            }
+            send(.playPause)
+        case "music/next": send(.next)
+        case "music/previous": send(.previous)
         default: log.notice("unknown dial:// action \(what, privacy: .public)")
         }
     }

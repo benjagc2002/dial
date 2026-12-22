@@ -35,7 +35,7 @@ targets:
         LSMinimumSystemVersion: "14.0"
         NSHumanReadableCopyright: "MIT License"
         NSCalendarsFullAccessUsageDescription: "Dial shows your next meeting and its join link. Events never leave your Mac."
-        NSAppleEventsUsageDescription: "Dial asks Music or Spotify what is playing and lets you play/pause."
+        NSAppleEventsUsageDescription: "Dial shows what is playing in Spotify or Apple Music and lets you control it."
         CFBundleURLTypes:
           - CFBundleURLName: io.github.benjagc2002.dial
             CFBundleURLSchemes: [dial]

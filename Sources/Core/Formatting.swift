@@ -24,6 +24,12 @@ enum Fmt {
         return String(format: "%02d:%02d", s / 60, s % 60)
     }
 
+    /// "3:07": a song's position.
+    static func track(_ seconds: TimeInterval) -> String {
+        let s = max(0, Int(seconds.isFinite ? seconds : 0))
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+
     /// "40 min", "1 h 5 min" from minutes.
     static func minutes(_ total: Int) -> String {
         let m = max(0, total)

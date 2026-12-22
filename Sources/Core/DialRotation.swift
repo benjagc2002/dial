@@ -85,16 +85,4 @@ enum DialRotation {
         if d >= (count + 1) / 2 { d -= count }   // for count 4: 0,1 stay; 2 → -2; 3 → -1
         return d
     }
-
-    // MARK: Inside a group (no wrapping)
-
-    /// Slot offset of a child inside a group: plain distance from the position, no wrap.
-    static func groupSlotOffset(face: Int, position: Double) -> Double { Double(face) - position }
-
-    /// Children are drawn between one slot above and two below the pointer (the back chevron owns the top).
-    static func groupVisibility(offset: Double) -> Double {
-        if offset < -1 { return max(0, min(1, (offset + 1.5) / 0.5)) }
-        if offset > 2 { return max(0, min(1, (2.5 - offset) / 0.5)) }
-        return 1
-    }
 }

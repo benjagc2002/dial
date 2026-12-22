@@ -78,8 +78,8 @@ final class FocusProvider: FaceProvider, @unchecked Sendable {
             face.ring = tot > 0 ? left / tot : nil
             face.caption = "Focus · \(Int(tot / 60)) min"
             face.action = .dial("focus/stop"); face.actionLabel = "Stop timer"
-            face.bubbleTitle = "Focus session"
-            face.bubbleSubtitle = "\(Fmt.countdown(left)) left"
+            face.headline = "Focus session"
+            face.subheadline = "\(Fmt.countdown(left)) left"
             face.detail = [DetailRow(label: "Started with", value: Fmt.minutes(Int(tot / 60))),
                            DetailRow(label: "Ends at", value: Self.time(endDate))]
         } else if isDone {
@@ -88,15 +88,15 @@ final class FocusProvider: FaceProvider, @unchecked Sendable {
             face.alert = true
             face.caption = "Focus · finished"
             face.action = .dial("focus/stop"); face.actionLabel = "Dismiss"
-            face.bubbleTitle = "Time’s up"
-            face.bubbleSubtitle = "\(Int(tot / 60)) min of focus"
+            face.headline = "Time’s up"
+            face.subheadline = "\(Int(tot / 60)) min of focus"
         } else {
             face.value = Fmt.clock(mins * 60)
             face.ring = 0
             face.caption = "Focus · ⌥ to set"
             face.action = .dial("focus/start"); face.actionLabel = "Start \(Int(mins)) min"
-            face.bubbleTitle = "Focus timer"
-            face.bubbleSubtitle = "Hold ⌥ and scroll to set the minutes"
+            face.headline = "Focus timer"
+            face.subheadline = "Pick a length, or hold ⌥ and scroll"
         }
         return face
     }
@@ -145,9 +145,9 @@ final class MeetingProvider: FaceProvider, @unchecked Sendable {
         face.caption = "Meeting"
         face.alert = until <= 300
         face.error = nil
-        face.bubbleTitle = next.title ?? "Event"
+        face.headline = next.title ?? "Event"
         let service = join.flatMap(BuiltinMath.serviceName(forJoinURL:))
-        face.bubbleSubtitle = [until <= 0 ? "now" : "in \(Fmt.countdown(until))", service].compactMap { $0 }.joined(separator: " · ")
+        face.subheadline = [until <= 0 ? "now" : "in \(Fmt.countdown(until))", service].compactMap { $0 }.joined(separator: " · ")
         if events.count > 1 {
             let after = events[1]
             face.detail.append(DetailRow(label: "After", value: "\(Self.time(after.startDate)) \(after.title ?? "")"))
@@ -167,77 +167,6 @@ final class MeetingProvider: FaceProvider, @unchecked Sendable {
     }
 
     private static func time(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
-}
-
-// MARK: - Music
-
-final class MusicProvider: FaceProvider, @unchecked Sendable {
-    let id = "music"
-    private let lock = NSLock()
-    private var lastApp = "Music"
-    func interval() -> TimeInterval { 4 }
-
-    /// Prints `volume⇥app⇥state⇥title⇥artist⇥position⇥duration` (everything after the volume only if a player is active).
-    private static let script: [String] = [
-        "set vol to output volume of (get volume settings)",
-        "set np to \"\"",
-        "if application \"Music\" is running then",
-        "tell application \"Music\"",
-        "if player state is not stopped then set np to \"Music\" & tab & (player state as string) & tab & (name of current track) & tab & (artist of current track) & tab & (player position as string) & tab & ((duration of current track) as string)",
-        "end tell",
-        "end if",
-        "if np is \"\" and application \"Spotify\" is running then",
-        "tell application \"Spotify\"",
-        "if player state is not stopped then set np to \"Spotify\" & tab & (player state as string) & tab & (name of current track) & tab & (artist of current track) & tab & (player position as string) & tab & (((duration of current track) / 1000) as string)",
-        "end tell",
-        "end if",
-        "if np is \"\" then return (vol as string)",
-        "return (vol as string) & tab & np",
-    ]
-
-    private func osascript(_ lines: [String]) async -> ProcessRunner.Output {
-        await ProcessRunner.run(executable: "/usr/bin/osascript", arguments: lines.flatMap { ["-e", $0] }, timeout: 8)
-    }
-
-    func sample() async -> FaceData {
-        let e = entry(id)
-        let out = await osascript(Self.script)
-        var face = FaceData.unavailable(id: id, name: e.name, icon: e.icon, colorHex: e.colorHex)
-        guard out.succeeded else {
-            face.error = out.errorText.contains("-1743") || out.errorText.lowercased().contains("not allowed")
-                ? "Allow Dial to control Music in System Settings › Privacy & Security › Automation." : out.errorText
-            return face
-        }
-        let (volume, np) = BuiltinMath.parseMusic(String(decoding: out.stdout, as: UTF8.self))
-        if let np { lock.withLock { lastApp = np.app } }
-        face.error = nil
-        face.adjust = volume.flatMap { AdjustSpec(value: Double($0), min: 0, max: 100, step: 5, unit: "%") }
-        face.adjustHint = "release ⌥ to set the volume"
-        if let volume { face.detail.append(DetailRow(label: "Volume", value: "\(volume)%")) }
-        if let np {
-            face.value = np.isPlaying ? "Playing" : "Paused"
-            face.caption = Fmt.truncated(np.title, to: 24)
-            face.ring = np.progress
-            face.bubbleTitle = np.title
-            face.bubbleSubtitle = np.artist.isEmpty ? np.app : "\(np.artist) · \(np.app)"
-            face.action = .dial("music/playpause"); face.actionLabel = np.isPlaying ? "Pause" : "Play"
-        } else {
-            face.value = "Idle"
-            face.caption = "Nothing playing"
-            face.bubbleTitle = "Nothing playing"
-            face.bubbleSubtitle = "Music and Spotify are supported"
-        }
-        return face
-    }
-
-    func commit(adjust value: Double) async {
-        _ = await osascript(["set volume output volume \(Int(value))"])
-    }
-
-    func playPause() async {
-        let app = lock.withLock { lastApp }
-        _ = await osascript(["tell application \"\(app)\" to playpause"])
-    }
 }
 
 // MARK: - Battery
@@ -274,7 +203,7 @@ final class BatteryProvider: FaceProvider, @unchecked Sendable {
             if !onAC, let remaining { face.detail.append(DetailRow(label: "Time left", value: remaining)) }
             face.action = FaceAction.parse("x-apple.systempreferences:com.apple.Battery-Settings.extension")
             face.actionLabel = "Battery settings"
-            face.bubbleSubtitle = low ? "Running low" : nil
+            face.subheadline = low ? "Running low" : nil
             return face
         }
         face.caption = "No battery"
@@ -398,7 +327,7 @@ final class DiskProvider: FaceProvider, @unchecked Sendable {
         face.detail = [DetailRow(label: "Used", value: Fmt.bytes(Int64(total) - free)),
                        DetailRow(label: "Total", value: Fmt.bytes(Int64(total)))]
         face.action = FaceAction.parse("x-apple.systempreferences:com.apple.settings.Storage"); face.actionLabel = "Storage settings"
-        face.bubbleSubtitle = low ? "Less than 10 % free" : nil
+        face.subheadline = low ? "Less than 10 % free" : nil
         return face
     }
 }

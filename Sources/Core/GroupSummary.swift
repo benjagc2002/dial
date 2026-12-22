@@ -2,7 +2,7 @@ import Foundation
 
 enum GroupSummary {
     /// The root-level face of a group: icon, a segmented ring (one segment per child), the child count
-    /// or "N alerts", and "NAME ›".
+    /// or "N alerts", and its name.
     static func make(_ spec: GroupSpec, children: [FaceData]) -> FaceData {
         let segments: [SegmentState] = children.map { child in
             if child.alert { return .alert }
@@ -17,7 +17,7 @@ enum GroupSummary {
         }
         return FaceData(id: "group:\(spec.name)", name: spec.name, icon: spec.icon,
                         colorHex: spec.colorHex ?? FaceColors.group, value: value,
-                        caption: spec.name + " ›", ring: nil, alert: alerts > 0,
+                        caption: spec.name, ring: nil, alert: alerts > 0,
                         detail: children.map { DetailRow(label: $0.name, value: $0.value) },
                         group: GroupInfo(segments: segments))
     }

@@ -13,20 +13,21 @@ never steals focus. Mockups (Spanish captions): `docs/mockups/*.html`.
 - **⌥ + scroll = knob**: adjusts the active face instead of rotating (minutes, volume…), only if
   the face declares `adjust`. Pill shows "⌥ adjusting · <step>"; releasing ⌥ commits
   (e.g. focus timer starts). Haptic tick per step. Ticks scale drawn around the arc.
-- **Settle / click active face** → black **bubble** opens to the left with `detail` rows and an
-  optional primary action button. Closes when the pointer leaves dial + bubble.
-- **Click** on the action (or ⏎ while bubble is open) runs `open`: an URL, `shortcut://<name>`
+- **Card**: moving onto the dial (past the 14 pt screen-edge strip, so scroll bars don't trigger it) or turning it
+  opens a card to the left. It stays put while the dial turns; only its contents change. Fixed transparent window,
+  clicks pass through everywhere but the card. Closes when the pointer leaves dial + card; never mid-drag.
+- **Hover** another rim icon: the middle previews it. **Click the middle**: play/pause on music, card on the rest.
+- **Click** on the action (or ⏎ while the card is open) runs `open`: an URL, `shortcut://<name>`
   (Apple Shortcuts via `shortcuts run`), or `cmd:<command>`.
 - **Alerts**: a face with `alert: true` shows a dot on its icon; a group shows a dot if any child alerts.
 - **Right-click**: Refresh, Edit config…, Reload, Vertical position, Quit.
-- `dial://refresh` URL scheme.
+- `dial://refresh`, `dial://show/<face>`, `dial://music/…` URL scheme.
 
 ## Groups (sub-faces)
 - A group is one face at the parent level: its icon, a segmented ring (one segment per child,
-  colored by child state: normal/alert), value = child count or "N alerts", caption "NAME ›".
-- Click (or ⏎) on an active group **enters** it: the arc animates to the children with a back
-  chevron at the top of the arc; breadcrumb pill "Group › Child".
-- Leave with: click the chevron, `esc`, scrolling past the first/last child, or pointer leaving.
+  colored by child state: normal/alert), value = child count or "N alerts", caption = name.
+- The dial itself has **one level**. A group's card shows a tile per child (icon, name, value, bar); clicking one
+  shows its details in the same card with a "‹ Group" way back (`esc` too). No modes to get lost in.
 - One nesting level in v0.1 (groups cannot contain groups). Root should stay ≤ 6 faces.
 
 ## Configuration — `~/.config/dial/dial.json` (watched, hot reload)
@@ -51,10 +52,10 @@ Any executable; interval like `10s`, `5m`, `1h`. It prints one JSON object to st
 - Only `value` is required. `icon` is an SF Symbol name. `ring` 0…1.
 - `iconImage` (optional): path to a PNG or PDF (absolute, `~/…`, or relative to the faces directory) drawn as a
   template image — tinted with the face colour exactly like the SF Symbol — on the rim, in the ring centre and
-  in the bubble header. If the file is missing or not an image, `icon` is used instead.
+  in the card header. If the file is missing or not an image, `icon` is used instead.
 - Adjust: Dial re-runs the plugin with env `DIAL_ADJUST=<new value>` on commit, then refreshes.
 - Env passed: `DIAL_FACE_ID`, `DIAL_APPEARANCE`. Timeout 20 s; stderr is logged; bad JSON →
-  face shows "—" and the bubble shows the error.
+  face shows "—" and the card shows the error.
 - Example plugins live in `examples/faces/` (github-prs, ci-status, weather via wttr.in).
 
 ## Built-in faces (v0.1)
@@ -62,18 +63,19 @@ Any executable; interval like `10s`, `5m`, `1h`. It prints one JSON object to st
 |---|---|---|---|
 | `focus` | remaining time of a focus timer | minutes (5…90, step 5); commit starts | stop timer |
 | `meeting` | next calendar event countdown (EventKit, asks permission on first use) | — | join URL found in event (Meet/Zoom/Teams) or Calendar |
-| `music` | now playing (Music / Spotify via AppleScript) | system volume | play/pause |
+| `music` | cover, song, scrub, transport, shuffle, repeat, player switch (AppleScript + the players' change notifications) | the player's volume | play/pause |
 | `battery` | % + time left (IOKit) | — | Battery settings |
 | `cpu` / `memory` | load % / pressure | — | Activity Monitor |
 | `disk` | free space of `/` | — | Storage settings |
 
-Colors: color only on data; each built-in has one accent. Typography SF Pro / SF Symbols.
+Colors: flat black surfaces, no gradients or tinted glows; color only on data. Each built-in has one accent; music takes
+its accent from the album cover. Typography SF Pro / SF Symbols.
 
 ## Non-goals v0.1
 Nested groups, a plugin gallery, xbar compatibility (v0.2), settings UI beyond "Edit config…".
 
 ## Quality bar
 Swift 6, SwiftUI + AppKit panel, macOS 14+, xcodegen. Pure logic (config parsing, plugin output
-parsing, interval parsing, group summary, adjust stepping, navigation state machine) in a Core
+parsing, interval parsing, group summary, adjust stepping, carousel position, music parsing) in a Core
 module with unit tests. Offscreen `-snapshot <dir>` renders every scene for README + GIF.
 No personal data, IDs, emails, paths or revenue numbers anywhere in the repo.

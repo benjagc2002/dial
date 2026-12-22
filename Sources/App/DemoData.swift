@@ -11,7 +11,7 @@ enum DemoData {
                              detail: [DetailRow(label: "Started with", value: "25 min"), DetailRow(label: "Ends at", value: "3:42 PM")],
                              action: .dial("focus/stop"), actionLabel: "Stop timer",
                              adjust: AdjustSpec(value: 25, min: 5, max: 90, step: 5, unit: "min"),
-                             bubbleTitle: "Focus session", bubbleSubtitle: "18 min left")
+                             headline: "Focus session", subheadline: "18 min left")
         focus.adjustHint = "release ⌥ to start"
         out["focus"] = focus
 
@@ -19,20 +19,21 @@ enum DemoData {
                                   value: "12m", caption: "Meeting", ring: 0.8,
                                   detail: [DetailRow(label: "After", value: "3:30 PM 1:1 Ana"), DetailRow(label: "Free", value: "from 4:00 PM")],
                                   action: .url("https://meet.google.com/abc-defg-hij"), actionLabel: "Join",
-                                  bubbleTitle: "Weekly design", bubbleSubtitle: "in 12 min · Meet")
+                                  headline: "Weekly design", subheadline: "in 12 min · Meet")
 
-        out["music"] = FaceData(id: "music", name: "Music", icon: e("music").icon, colorHex: e("music").colorHex,
-                                value: "Playing", caption: "Midnight City", ring: 0.42,
-                                detail: [DetailRow(label: "Volume", value: "45%")],
-                                action: .dial("music/playpause"), actionLabel: "Pause",
+        let song = NowPlaying(player: .spotify, isPlaying: true, title: "Midnight City", artist: "M83", album: "Hurry Up, We’re Dreaming",
+                              position: 102, duration: 243, volume: 45, shuffle: true, repeating: false, sampledAt: Date())
+        out["music"] = FaceData(id: "music", name: "Music", icon: e("music").icon, colorHex: 0xC77DFF,
+                                value: song.title, caption: song.artist, ring: song.progress(at: song.sampledAt),
                                 adjust: AdjustSpec(value: 45, min: 0, max: 100, step: 5, unit: "%"),
-                                bubbleTitle: "Midnight City", bubbleSubtitle: "M83 · Music")
+                                adjustHint: "Spotify volume",
+                                music: MusicState(now: song, player: .spotify, installed: MusicPlayer.allCases))
 
         out["battery"] = FaceData(id: "battery", name: "Battery", icon: "battery.25percent", colorHex: FaceColors.alert,
                                   value: "18%", caption: "Battery · 40 min", ring: 0.18, alert: true,
                                   detail: [DetailRow(label: "Source", value: "Battery"), DetailRow(label: "Time left", value: "40 min")],
                                   action: FaceAction.parse("x-apple.systempreferences:com.apple.Battery-Settings.extension"),
-                                  actionLabel: "Battery settings", bubbleSubtitle: "Running low")
+                                  actionLabel: "Battery settings", subheadline: "Running low")
         out["cpu"] = FaceData(id: "cpu", name: "CPU", icon: e("cpu").icon, colorHex: e("cpu").colorHex,
                               value: "24%", caption: "CPU load", ring: 0.24,
                               detail: [DetailRow(label: "Cores", value: "10")],

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A label/value line in a face's bubble.
+/// A label/value line in a face's card.
 struct DetailRow: Equatable, Sendable {
     var label: String
     var value: String
@@ -22,7 +22,7 @@ struct AdjustSpec: Equatable, Sendable {
     }
 }
 
-/// What a click on the bubble's action button does.
+/// What a click on the card's action button does.
 enum FaceAction: Equatable, Sendable {
     case url(String)
     case shortcut(String)      // Apple Shortcuts, run with `shortcuts run <name>`
@@ -70,16 +70,16 @@ struct GroupInfo: Equatable, Sendable {
     var segments: [SegmentState]
 }
 
-/// Everything the dial and bubble need to show one face (a leaf, or a group summarising its children).
+/// Everything the dial and card need to show one face (a leaf, or a group summarising its children).
 struct FaceData: Equatable, Sendable, Identifiable {
     var id: String
-    /// Bubble header, e.g. "Battery".
+    /// card header, e.g. "Battery".
     var name: String
     /// SF Symbol name.
     var icon: String
     /// Absolute path of a custom PNG/PDF icon drawn as a template instead of `icon` (falls back to it on failure).
     var iconImage: String?
-    /// Accent colour (sRGB hex): icon, ring, bubble accent.
+    /// Accent colour (sRGB hex): icon, ring, card accent.
     var colorHex: UInt32
     /// Big text in the readout, e.g. "76%".
     var value: String
@@ -93,24 +93,26 @@ struct FaceData: Equatable, Sendable, Identifiable {
     var actionLabel: String?
     var adjust: AdjustSpec?
     var group: GroupInfo?
-    /// Bubble headline (defaults to the face name) and the muted line under it.
-    var bubbleTitle: String?
-    var bubbleSubtitle: String?
-    /// Parse/launch error shown in the bubble.
+    /// card headline (defaults to the face name) and the muted line under it.
+    var headline: String?
+    var subheadline: String?
+    /// Parse/launch error shown in the card.
     var error: String?
     /// Hint under the knob while adjusting ("release ⌥ to start"); nil → "release ⌥ to apply".
     var adjustHint: String?
+    /// The music face only: what is playing and on which player.
+    var music: MusicState?
 
     init(id: String, name: String, icon: String, colorHex: UInt32, value: String, caption: String = "",
          ring: Double? = nil, alert: Bool = false, detail: [DetailRow] = [], action: FaceAction? = nil,
          actionLabel: String? = nil, adjust: AdjustSpec? = nil, group: GroupInfo? = nil,
-         bubbleTitle: String? = nil, bubbleSubtitle: String? = nil, error: String? = nil,
-         adjustHint: String? = nil, iconImage: String? = nil) {
+         headline: String? = nil, subheadline: String? = nil, error: String? = nil,
+         adjustHint: String? = nil, iconImage: String? = nil, music: MusicState? = nil) {
         self.id = id; self.name = name; self.icon = icon; self.colorHex = colorHex; self.value = value
         self.caption = caption; self.ring = ring; self.alert = alert; self.detail = detail; self.action = action
         self.actionLabel = actionLabel; self.adjust = adjust; self.group = group
-        self.bubbleTitle = bubbleTitle; self.bubbleSubtitle = bubbleSubtitle; self.error = error
-        self.adjustHint = adjustHint; self.iconImage = iconImage
+        self.headline = headline; self.subheadline = subheadline; self.error = error
+        self.adjustHint = adjustHint; self.iconImage = iconImage; self.music = music
     }
 
     var isGroup: Bool { group != nil }

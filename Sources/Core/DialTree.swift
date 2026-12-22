@@ -1,17 +1,8 @@
 import Foundation
 
-/// The configured faces resolved against live data: what the dial shows at each level.
+/// The configured faces resolved against live data: what the dial and its panel show.
 struct DialTree: Equatable, Sendable {
     var nodes: [FaceNode]
-
-    var shapes: [DialNavigator.Shape] {
-        nodes.map { node in
-            switch node {
-            case .face: .leaf
-            case .group(let g): .group(children: g.faces.count)
-            }
-        }
-    }
 
     /// Faces at the root: leaves as they are, groups summarised.
     func rootFaces(data: [String: FaceData]) -> [FaceData] {
@@ -25,12 +16,6 @@ struct DialTree: Equatable, Sendable {
 
     func children(of group: GroupSpec, data: [String: FaceData]) -> [FaceData] {
         group.faces.map { data[$0] ?? FaceCatalog.placeholder(id: $0) }
-    }
-
-    /// Faces shown when the navigator is inside root face `index`.
-    func groupFaces(at index: Int, data: [String: FaceData]) -> [FaceData] {
-        guard nodes.indices.contains(index), case .group(let g) = nodes[index] else { return [] }
-        return children(of: g, data: data)
     }
 
     func groupSpec(at index: Int) -> GroupSpec? {

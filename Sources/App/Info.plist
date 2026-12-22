@@ -38,7 +38,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Dial asks Music or Spotify what is playing and lets you play/pause.</string>
+	<string>Dial shows what is playing in Spotify or Apple Music and lets you control it.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Dial shows your next meeting and its join link. Events never leave your Mac.</string>
 	<key>NSHumanReadableCopyright</key>

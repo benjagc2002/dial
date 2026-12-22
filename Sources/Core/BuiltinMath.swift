@@ -49,38 +49,6 @@ enum BuiltinMath {
         1 - min(1, max(0, secondsUntil / horizon))
     }
 
-    // MARK: Music
-
-    struct NowPlaying: Equatable, Sendable {
-        var state: String      // playing | paused | stopped
-        var title: String
-        var artist: String
-        var position: Double
-        var duration: Double
-        var app: String
-
-        var isPlaying: Bool { state == "playing" }
-        var progress: Double? { duration > 0 ? min(1, max(0, position / duration)) : nil }
-    }
-
-    /// Parses the tab-separated line the AppleScript prints: `app⇥state⇥title⇥artist⇥position⇥duration`.
-    static func parseNowPlaying(_ output: String) -> NowPlaying? {
-        let parts = output.trimmingCharacters(in: .newlines).components(separatedBy: "\t")
-        guard parts.count >= 6, ["playing", "paused", "stopped"].contains(parts[1]) else { return nil }
-        return NowPlaying(state: parts[1], title: parts[2], artist: parts[3],
-                          position: Double(parts[4].replacingOccurrences(of: ",", with: ".")) ?? 0,
-                          duration: Double(parts[5].replacingOccurrences(of: ",", with: ".")) ?? 0, app: parts[0])
-    }
-
-    /// Parses the script's whole answer: `volume` then, when a player is running, its now-playing fields,
-    /// all tab-separated (`volume⇥app⇥state⇥title⇥artist⇥position⇥duration`).
-    static func parseMusic(_ output: String) -> (volume: Int?, nowPlaying: NowPlaying?) {
-        let text = output.trimmingCharacters(in: .newlines)
-        guard let tab = text.firstIndex(of: "\t") else { return (Int(text.trimmingCharacters(in: .whitespaces)), nil) }
-        let volume = Int(text[..<tab].trimmingCharacters(in: .whitespaces))
-        return (volume, parseNowPlaying(String(text[text.index(after: tab)...])))
-    }
-
     // MARK: Battery
 
     /// "40 min", "2 h 5 min" remaining; nil when macOS has no estimate (-1) yet.

@@ -29,10 +29,6 @@ extension DialMetrics {
 }
 
 enum DialLayout {
-    /// Angle (degrees from the pointer, positive = below) of the back chevron inside a group.
-    static let chevronAngle: Double = -64
-    static let chevronRadius: CGFloat = 108
-
     /// Centre of a face at slot offset `d` (0 = straight left of the edge point, negative = above).
     static func facePoint(offset d: Double, step: Double = 40, edge: CGPoint = DialMetrics.edgePoint,
                           radius: CGFloat = DialMetrics.faceRadius) -> CGPoint {
@@ -45,19 +41,15 @@ enum DialLayout {
         return CGPoint(x: edge.x - radius * CGFloat(cos(phi)), y: edge.y + radius * CGFloat(sin(phi)))
     }
 
-    /// Where the back chevron sits (only drawn inside a group).
-    static func chevronPoint(edge: CGPoint = DialMetrics.edgePoint) -> CGPoint {
-        rimPoint(angle: chevronAngle, radius: chevronRadius, edge: edge)
+    /// Is `point` on the readout tile (the active face's ring) in the middle of the dial?
+    static func hitsReadout(_ point: CGPoint, edge: CGPoint = DialMetrics.edgePoint) -> Bool {
+        hypot(point.x - (edge.x - readoutInset), point.y - (edge.y - 18)) <= 30
     }
+    /// Readout centre, measured in from the screen edge.
+    static let readoutInset: CGFloat = 44
 
-    /// Is `point` on the back chevron?
-    static func hitsChevron(_ point: CGPoint, edge: CGPoint = DialMetrics.edgePoint, hitRadius: CGFloat = 18) -> Bool {
-        let c = chevronPoint(edge: edge)
-        return hypot(point.x - c.x, point.y - c.y) <= hitRadius
-    }
-
-    /// Index of the face under `point` (window coordinates), or nil. `offsets` gives each face's slot offset
-    /// and visibility so root (wrapping) and group (flat) levels share the hit test.
+    /// Index of the face under `point` (window coordinates), or nil. `slots` gives each face's slot offset
+    /// and visibility.
     static func faceIndex(at point: CGPoint, slots: [(offset: Double, visibility: Double)], step: Double,
                           edge: CGPoint = DialMetrics.edgePoint, hitRadius: CGFloat = 17) -> Int? {
         var best: (index: Int, distance: CGFloat)?

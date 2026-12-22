@@ -9,7 +9,7 @@ list="$frames/frames.txt"
 last=$(grep "^file" "$list" | tail -1)
 { cat "$list"; echo "$last"; } > "$frames/concat.txt"
 # Crop the empty desk on the left, scale down, one optimised palette for the whole animation.
-filters="crop=708:720:240:0,fps=24,scale=560:-1:flags=lanczos"
+filters="crop=788:800:160:0,fps=24,scale=560:-1:flags=lanczos"
 ffmpeg -y -loglevel error -f concat -safe 0 -i "$frames/concat.txt" -vf "$filters,palettegen=max_colors=96:stats_mode=diff" "$frames/palette.png"
 ffmpeg -y -loglevel error -f concat -safe 0 -i "$frames/concat.txt" -i "$frames/palette.png" \
   -lavfi "$filters [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" "$out"

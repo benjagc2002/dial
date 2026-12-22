@@ -64,18 +64,17 @@ struct Scene {
             let m = DialModel()
             m.tree = tree
             m.data = data
-            m.nav = DialNavigator(root: tree.shapes)
+            m.nav = DialNavigator(count: tree.nodes.count)
             var t = Transaction(); t.disablesAnimations = true
             withTransaction(t) { m.nav.set(position: Double(active)) }
             m.hovering = hover
             return m
         }
-        func inGroup(_ group: Int, child: Int) -> DialModel {
-            let tree = DemoData.groupTree
-            let m = model(tree, active: group)
-            m.nav.enter()
-            m.nav.set(position: Double(child))
-            return m
+        func open(_ tree: DialTree, active: Int, child: String? = nil) -> SnapshotScene {
+            let m = model(tree, active: active)
+            m.panelMounted = true; m.panelVisible = true
+            m.panelRoute = child.map { .child($0) } ?? .face
+            return SnapshotScene(model: m)
         }
         var scenes: [Scene] = []
         scenes.append(Scene(name: "01-rest") { SnapshotScene(model: model(DemoData.restTree, active: 2)) })
@@ -90,62 +89,52 @@ struct Scene {
             m.adjusting = true
             return SnapshotScene(model: m, adjustPill: AdjustStepper.stepLabel(spec))
         })
-        scenes.append(Scene(name: "03-bubble") {
-            let m = model(DemoData.restTree, active: 0)
-            return SnapshotScene(model: m, bubble: data["meeting"]) })
-        scenes.append(Scene(name: "04-group-root") { SnapshotScene(model: model(DemoData.groupTree, active: 2)) })
-        scenes.append(Scene(name: "04b-group-bubble") {
-            let m = model(DemoData.groupTree, active: 2)
-            return SnapshotScene(model: m, bubble: m.activeFace) })
-        scenes.append(Scene(name: "05-group-inside") {
-            let m = inGroup(2, child: 1)
-            return SnapshotScene(model: m, crumb: m.breadcrumb) })
+        scenes.append(Scene(name: "03-meeting") { open(DemoData.restTree, active: 0) })
+        scenes.append(Scene(name: "04-group") { open(DemoData.groupTree, active: 2) })
+        scenes.append(Scene(name: "05-group-detail") { open(DemoData.groupTree, active: 2, child: "battery") })
         scenes.append(Scene(name: "06-rotating") {
             let m = model(DemoData.restTree, active: 2)
             var t = Transaction(); t.disablesAnimations = true
             withTransaction(t) { m.nav.set(position: 2.45) }
             return SnapshotScene(model: m) })
-        scenes.append(Scene(name: "07-bubble-plugin") {
-            let m = model(DemoData.restTree, active: 5)
-            return SnapshotScene(model: m, bubble: data["plugin:github-prs"]) })
+        scenes.append(Scene(name: "07-plugin") { open(DemoData.restTree, active: 5) })
+        scenes.append(Scene(name: "08-music") { open(DemoData.restTree, active: 1) })
+        scenes.append(Scene(name: "08b-music-idle") {
+            let s = open(DemoData.restTree, active: 1)
+            s.model.data["music"]?.music?.now = nil
+            s.model.data["music"]?.value = "Idle"; s.model.data["music"]?.caption = "Nothing playing"
+            s.model.data["music"]?.ring = nil; s.model.data["music"]?.colorHex = 0xFF6B8B
+            return s })
+        scenes.append(Scene(name: "09-focus") { open(DemoData.restTree, active: 2) })
+        scenes.append(Scene(name: "10-hover") { let m = model(DemoData.restTree, active: 2); m.hoveredFace = 4; return SnapshotScene(model: m) })
         return scenes
     }
 }
 
 /// A dark-blue "display" with the black bezel strip on the right, the dial joined to the edge, plus the
-/// bubble / pills that the app shows in their own panels.
+/// card / knob pill that the app shows in their own panels.
 struct SnapshotScene: View {
     @ObservedObject var model: DialModel
-    var bubble: FaceData?
     var adjustPill: String?
-    var crumb: String?
     static let deskWidth: CGFloat = 460
-    static let height: CGFloat = 360
+    static let height: CGFloat = 400
     static let bezel: CGFloat = 14
 
     var body: some View {
-        let inset = BubbleMetrics.trailingInset
+        let inset = PanelMetrics.trailingInset
         HStack(spacing: 0) {
             ZStack(alignment: .trailing) {
                 RadialGradient(colors: [Color(hex: 0x2C4F86), Color(hex: 0x1B2F55), Color(hex: 0x131D36)],
                                center: .topLeading, startRadius: 0, endRadius: 620)
                 DialView(model: model)
-                if let bubble {
-                    BubbleView(face: bubble)
-                        .padding(.trailing, inset - BubbleMetrics.shadowPadding)
-                }
+                PanelRoot(model: model).padding(.trailing, inset - PanelMetrics.margin)
                 if let adjustPill {
-                    PillView(style: .option(adjustPill))
-                        .padding(.trailing, inset - BubbleMetrics.pillPadding)
-                }
-                if let crumb {
-                    PillView(style: .breadcrumb(crumb))
-                        .padding(.trailing, inset - BubbleMetrics.pillPadding)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .padding(.top, (Self.height - DialMetrics.windowSize.height) / 2 + 6)
+                    KnobPill(text: adjustPill)
+                        .padding(.trailing, inset - KnobPill.padding)
                 }
             }
             .frame(width: Self.deskWidth, height: Self.height)
+            .clipped()
             Color.black.frame(width: Self.bezel, height: Self.height)
         }
         .frame(width: Self.deskWidth + Self.bezel, height: Self.height)

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Owns the panels, the pointer tracking and the rotate / snap / enter / back / knob / bubble state machine.
+/// Owns the panels, the pointer tracking and the rotate / snap / knob / panel state machine.
 @MainActor
 final class DialController: NSObject {
     let model = DialModel()
@@ -10,18 +10,19 @@ final class DialController: NSObject {
 
     private let panel = EdgePanel(size: DialMetrics.windowSize)
     private var host: DialHostingView!
-    private let bubble = FloatingPanel()
+    /// The card beside the dial: a fixed transparent window; the card moves and grows inside it.
+    private let cardPanel = EdgePanel(size: PanelMetrics.windowSize)
     private let adjustPill = FloatingPanel()
-    private let crumbPill = FloatingPanel()
 
     private var monitors: [Any] = []
     private var closeTimer: Timer?
     private var settleTimer: Timer?
-    private var bubbleShowTimer: Timer?
-    private var bubbleHideTimer: Timer?
-    private var clearPreviousTimer: Timer?
+    private var panelShowTimer: Timer?
+    private var panelUnmountTimer: Timer?
+    private var hoverTimer: Timer?
+    private var cardHeight: CGFloat = 160
+    private var shownUntil = Date.distantPast
     private var optionTimer: Timer?
-    private var bubbleVisible = false
     private var stepRemainder = 0.0
     private var adjustTouched = false
 
@@ -38,10 +39,16 @@ final class DialController: NSObject {
         panel.contentView = host
         panel.ignoresMouseEvents = true   // toggled on while the pointer is over the silhouette
 
+        let card = ClickThroughHostingView(rootView: AnyView(PanelRoot(model: model, actions: panelActions())))
+        card.sizingOptions = []
+        card.frame = NSRect(origin: .zero, size: PanelMetrics.windowSize)
+        cardPanel.contentView = card
+        cardPanel.ignoresMouseEvents = true   // off only while the pointer is over the card
+
         positionPanel()
         panel.orderFrontRegardless()
 
-        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .leftMouseUp]
         if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
             Task { @MainActor in self?.pointerMoved() }
         }) { monitors.append(g) }
@@ -70,7 +77,22 @@ final class DialController: NSObject {
     func handle(url: URL) {
         guard url.scheme?.lowercased() == "dial" else { return }
         let what = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" }).filter { !$0.isEmpty }.joined(separator: "/")
-        store.runInternal(what)
+        let parts = what.split(separator: "/", maxSplits: 1).map(String.init)
+        if parts.first?.lowercased() == "show" { show(face: parts.count > 1 ? parts[1] : nil) } else { store.runInternal(what) }
+    }
+
+    /// `dial://show/<face>`: opens on that face for a few seconds (for keyboard shortcuts); the pointer keeps it open.
+    private func show(face name: String?) {
+        if let name = name?.lowercased() {
+            guard let i = model.faces.firstIndex(where: { $0.id.lowercased() == name || $0.name.lowercased() == name }) else { return }
+            var next = model.nav
+            next.set(position: next.target(forFace: i))
+            animateNav(to: next, haptics: 0)
+        }
+        shownUntil = Date().addingTimeInterval(5)
+        model.hovering = true
+        showPanel()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.05) { [weak self] in self?.pointerMoved() }
     }
 
     // MARK: Geometry
@@ -85,6 +107,12 @@ final class DialController: NSObject {
         // verticalPosition 0 = top, 1 = bottom.
         let y = frame.maxY - margin - size.height - free * CGFloat(settings.verticalPosition)
         panel.setFrame(NSRect(x: frame.maxX - size.width, y: y, width: size.width, height: size.height), display: true)
+        let card = PanelMetrics.windowSize
+        let centre = panel.frame.midY
+        let cardY = max(frame.minY, min(frame.maxY - card.height, centre - card.height / 2))
+        cardPanel.setFrame(NSRect(x: frame.maxX - PanelMetrics.trailingInset + PanelMetrics.margin - card.width, y: cardY,
+                                  width: card.width, height: card.height), display: true)
+        model.panelAnchorY = cardY + card.height - centre
         layoutOverlays()
     }
 
@@ -98,8 +126,20 @@ final class DialController: NSObject {
         DialMetrics.pointerHits(localPoint(screenPoint), open: model.hovering)
     }
 
-    private func pointerOnBubble(_ screenPoint: NSPoint) -> Bool {
-        bubbleVisible && bubble.frame.insetBy(dx: -6, dy: -6).contains(screenPoint)
+    /// The card's rectangle on screen (bottom-left origin), wherever it currently sits in its window.
+    private var cardRect: NSRect {
+        let w = cardPanel.frame
+        let mid = PanelLayout.cardCentre(anchor: model.panelAnchorY, cardHeight: cardHeight, windowHeight: w.height, margin: 10)
+        return NSRect(x: w.minX + PanelMetrics.margin, y: w.maxY - mid - cardHeight / 2, width: PanelMetrics.cardWidth, height: cardHeight)
+    }
+
+    private func pointerOnCard(_ screenPoint: NSPoint, slack: CGFloat = 0) -> Bool {
+        model.panelVisible && cardRect.insetBy(dx: -slack, dy: -slack).contains(screenPoint)
+    }
+
+    /// On the dial, on the card, or dragging a slider that started there.
+    private func pointerKeepsOpen(_ p: NSPoint) -> Bool {
+        Date() < shownUntil || pointerOnDial(p) || pointerOnCard(p, slack: 12) || (model.panelVisible && !cardPanel.ignoresMouseEvents && NSEvent.pressedMouseButtons != 0)
     }
 
     // MARK: Pointer
@@ -107,40 +147,57 @@ final class DialController: NSObject {
     func pointerMoved() {
         let loc = NSEvent.mouseLocation
         let onDial = pointerOnDial(loc)
-        panel.ignoresMouseEvents = !(onDial || model.hovering)
-        if onDial {
-            closeTimer?.invalidate(); closeTimer = nil
-            if !model.hovering { model.hovering = true; layoutOverlays() }
-        } else if model.hovering, closeTimer == nil, !pointerOnBubble(loc) {
-            // Linger a moment so a pointer that slips off the rim doesn't slam it shut.
-            closeTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.closeTimer = nil
-                    if !self.pointerOnDial(NSEvent.mouseLocation), !self.pointerOnBubble(NSEvent.mouseLocation) {
-                        self.closeDial()
+        panel.ignoresMouseEvents = !onDial
+        // Never change hands in the middle of a drag.
+        if NSEvent.pressedMouseButtons == 0 { cardPanel.ignoresMouseEvents = !pointerOnCard(loc) }
+        if onDial, !model.hovering { model.hovering = true; layoutOverlays() }
+        if onDial || pointerOnCard(loc) { shownUntil = .distantPast }   // from here on the pointer decides
+        if model.hovering {
+            if pointerKeepsOpen(loc) {
+                closeTimer?.invalidate(); closeTimer = nil
+            } else if closeTimer == nil {
+                // Linger a moment so a pointer that slips off the rim doesn't slam it shut.
+                closeTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.closeTimer = nil
+                        if !self.pointerKeepsOpen(NSEvent.mouseLocation) { self.closeDial() }
                     }
                 }
             }
         }
-        if onDial || pointerOnBubble(loc) {
-            bubbleHideTimer?.invalidate()
-            bubbleHideTimer = nil
-        } else if bubbleVisible, bubbleHideTimer == nil {
-            bubbleHideTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: false) { [weak self] _ in
-                Task { @MainActor in self?.hideBubble() }
-            }
+        guard onDial else {
+            panelShowTimer?.invalidate(); panelShowTimer = nil
+            hover(nil)
+            return
         }
-        if !onDial { bubbleShowTimer?.invalidate(); bubbleShowTimer = nil }
+        let p = localPoint(loc)
+        // Brushing the screen edge (a scroll bar, a hot corner) opens the dial but not the card: that takes moving
+        // onto the dial, or turning it.
+        if !model.panelVisible, !model.adjusting, panelShowTimer == nil, DialMetrics.edgePoint.x - p.x > 14 { schedulePanel(after: 0.3) }
+        hover(faceIndex(at: p))
     }
 
-    /// The pointer left for good: commit a knob in use, leave the group, close.
+    private func hover(_ index: Int?) {
+        let target = index == model.activeIndex ? nil : index
+        guard target != nil else { hoverTimer?.invalidate(); hoverTimer = nil; if model.hoveredFace != nil { model.hoveredFace = nil }; return }
+        guard target != model.hoveredFace else { return }
+        hoverTimer?.invalidate()
+        hoverTimer = Timer.scheduledTimer(withTimeInterval: model.hoveredFace == nil ? 0.12 : 0, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.model.hovering, self.pointerOnDial(NSEvent.mouseLocation) else { return }
+                self.model.hoveredFace = target
+            }
+        }
+    }
+
+    /// The pointer left for good: commit a knob in use, close.
     private func closeDial() {
         if model.adjustSession != nil, model.adjusting { commitAdjust() }
-        if model.nav.inGroup { leaveGroup(animated: false) }
         model.hovering = false
         panel.ignoresMouseEvents = true
-        hideBubble()
+        hover(nil)
+        hidePanel()
         layoutOverlays()
     }
 
@@ -150,9 +207,9 @@ final class DialController: NSObject {
         guard model.hovering else { return }
         switch code {
         case 53:   // esc
-            if model.nav.inGroup { leaveGroup(animated: true) } else { hideBubble() }
+            if model.panelRoute != .face { model.panelRoute = .face } else { hidePanel() }
         case 36, 76:   // return, enter
-            if bubbleVisible { activateFace() } else if model.nav.canEnter { enterGroup() }
+            if model.panelVisible, let face = model.panelChild ?? model.activeFace { activate(face) } else { showPanel() }
         default: break
         }
     }
@@ -166,22 +223,16 @@ final class DialController: NSObject {
         }
         let delta = DialRotation.positionDelta(scrollDeltaY: Double(event.scrollingDeltaY), precise: precise)
         guard delta != 0, !model.adjusting else { return }
-        hideBubble()
-        bubbleShowTimer?.invalidate()
         settleTimer?.invalidate()
+        hover(nil)
 
         let old = model.nav.position
-        let before = model.snapshot
+        let wasActive = model.activeIndex
         var next = model.nav
-        let outcome = next.scroll(by: delta)
-        if outcome == .exitedGroup {
-            model.nav = next
-            transitionLevel(direction: -1, previous: before)
-            haptic(times: 1, pulseFor: model.activeFace?.id)
-            return
-        }
+        next.scroll(by: delta)
         var t = Transaction(); t.disablesAnimations = true
         withTransaction(t) { model.nav = next }
+        if model.activeIndex != wasActive { model.panelRoute = .face }
         haptic(times: DialRotation.detentsCrossed(from: old, to: next.position),
                pulseFor: DialRotation.crossedDetent(from: old, to: next.position) != nil ? activeID(at: next.position) : nil)
         layoutOverlays()
@@ -193,8 +244,7 @@ final class DialController: NSObject {
     private func activeID(at position: Double) -> String? {
         let faces = model.faces
         guard !faces.isEmpty else { return nil }
-        let i = model.nav.inGroup ? max(0, min(faces.count - 1, Int(position.rounded()))) : DialRotation.nearestFace(position: position, count: faces.count)
-        return faces[i].id
+        return faces[DialRotation.nearestFace(position: position, count: faces.count)].id
     }
 
     private func snap() {
@@ -205,6 +255,7 @@ final class DialController: NSObject {
     }
 
     private func animateNav(to next: DialNavigator, haptics: Int) {
+        if next.activeIndex != model.activeIndex { model.panelRoute = .face }
         if model.motion.snapIsInstant {
             var t = Transaction(); t.disablesAnimations = true
             withTransaction(t) { model.nav = next }
@@ -214,18 +265,20 @@ final class DialController: NSObject {
         haptic(times: haptics, pulseFor: haptics > 0 ? activeID(at: next.position) : nil)
         layoutOverlays()
         settleTimer?.invalidate()
-        settleTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
+        settleTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.didSettle() }
         }
     }
 
-    private func didSettle() {
-        guard model.hovering, !model.adjusting else { return }
-        bubbleShowTimer?.invalidate()
-        bubbleShowTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in
+    private func didSettle() { if model.hovering, !model.adjusting, !model.panelVisible { schedulePanel(after: 0.05) } }
+
+    private func schedulePanel(after delay: TimeInterval) {
+        panelShowTimer?.invalidate()
+        panelShowTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.model.hovering, !self.model.adjusting else { return }
-                self.showBubble()
+                guard let self else { return }
+                self.panelShowTimer = nil
+                if self.model.hovering, !self.model.adjusting { self.showPanel() }
             }
         }
     }
@@ -270,8 +323,8 @@ final class DialController: NSObject {
     }
 
     private func beginAdjust(face: FaceData, spec: AdjustSpec) {
-        hideBubble()
-        bubbleShowTimer?.invalidate()
+        hidePanel()
+        hover(nil)
         settleTimer?.invalidate()
         stepRemainder = 0
         adjustTouched = false
@@ -294,59 +347,13 @@ final class DialController: NSObject {
         guard model.adjusting, let session = model.adjustSession else { return }
         withAnimation(model.motion.levelAnimation) { model.adjusting = false }
         if adjustTouched { store.commitAdjust(faceID: session.faceID, value: session.value); haptic(times: 1) }
+        if model.hovering { schedulePanel(after: 0.35) }
         layoutOverlays()
-    }
-
-    // MARK: Groups
-
-    private func enterGroup() {
-        guard model.nav.canEnter else { return }
-        hideBubble()
-        settleTimer?.invalidate()
-        let before = model.snapshot
-        var next = model.nav
-        guard next.enter() else { return }
-        model.nav = next
-        transitionLevel(direction: 1, previous: before)
-        haptic(times: 1, pulseFor: model.activeFace?.id)
-    }
-
-    private func leaveGroup(animated: Bool) {
-        guard model.nav.inGroup else { return }
-        hideBubble()
-        settleTimer?.invalidate()
-        let before = model.snapshot
-        var next = model.nav
-        next.back()
-        model.nav = next
-        if animated { transitionLevel(direction: -1, previous: before) } else { layoutOverlays() }
-        if animated { haptic(times: 1, pulseFor: model.activeFace?.id) }
-    }
-
-    /// Cross-fades from `previous` (the level just left) to the current one.
-    private func transitionLevel(direction: Double, previous: LevelSnapshot) {
-        var t = Transaction(); t.disablesAnimations = true
-        withTransaction(t) {
-            model.previous = previous
-            model.levelDirection = direction
-            model.blend = 0
-        }
-        withAnimation(model.motion.levelAnimation) { model.blend = 1 }
-        clearPreviousTimer?.invalidate()
-        clearPreviousTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.model.previous = nil }
-        }
-        layoutOverlays()
-        settleTimer?.invalidate()
-        settleTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.didSettle() }
-        }
     }
 
     // MARK: Click
 
     func mouseDown(at point: CGPoint) {
-        if model.nav.inGroup, DialLayout.hitsChevron(point) { leaveGroup(animated: true); return }
         model.pressedFace = faceIndex(at: point)
         click(at: point)
     }
@@ -356,27 +363,26 @@ final class DialController: NSObject {
     private func faceIndex(at point: CGPoint) -> Int? {
         let faces = model.faces
         let count = faces.count
-        let inGroup = model.nav.inGroup
         let position = model.nav.position
         let slots: [(offset: Double, visibility: Double)] = (0..<count).map { i in
-            if inGroup {
-                let d = DialRotation.groupSlotOffset(face: i, position: position)
-                return (d, DialRotation.groupVisibility(offset: d))
-            }
             let d = DialRotation.slotOffset(face: i, position: position, count: count)
             return (d, DialRotation.visibility(offset: d, count: count))
         }
-        let step = inGroup ? 40.0 : DialRotation.stepDegrees(count: count)
+        let step = DialRotation.stepDegrees(count: count)
         return DialLayout.faceIndex(at: point, slots: slots, step: step)
     }
 
     func click(at point: CGPoint) {
+        if DialLayout.hitsReadout(point) {
+            // The middle of the dial is the big button: play/pause on the music face, the card everywhere else.
+            if model.activeFace?.music?.now != nil { store.send(.playPause); haptic(times: 1, pulseFor: "music") } else { togglePanel() }
+            return
+        }
         guard let face = faceIndex(at: point) else { return }
         if face == model.activeIndex {
-            if model.nav.canEnter { enterGroup() }
-            else { bubbleVisible ? hideBubble() : showBubble() }
+            if model.panelRoute != .face { model.panelRoute = .face } else { togglePanel() }
         } else {
-            hideBubble()
+            hover(nil)
             var next = model.nav
             let target = next.target(forFace: face)
             let old = next.position
@@ -385,64 +391,69 @@ final class DialController: NSObject {
         }
     }
 
-    // MARK: Bubble
+    // MARK: Panel
 
-    private func showBubble() {
-        guard let face = model.activeFace, !model.adjusting else { return }
-        bubbleHideTimer?.invalidate(); bubbleHideTimer = nil
-        bubble.show(BubbleView(face: face, onAction: { [weak self] in self?.activateFace() }), interactive: true)
-        bubbleVisible = true
-        layoutOverlays()
-        bubble.fadeIn()
+    private func panelActions() -> PanelActions {
+        PanelActions(
+            run: { [weak self] in self?.activate($0) },
+            adjust: { [weak self] in self?.store.commitAdjust(faceID: $0, value: $1); self?.haptic(times: 1) },
+            focus: { [weak self] in self?.store.startFocus(minutes: $0); self?.haptic(times: 1, pulseFor: "focus") },
+            music: { [weak self] in self?.store.send($0) },
+            route: { [weak self] in self?.model.panelRoute = $0 },
+            cardHeight: { [weak self] in self?.cardHeight = $0 })
     }
 
-    private func hideBubble() {
-        bubbleHideTimer?.invalidate(); bubbleHideTimer = nil
-        guard bubbleVisible else { return }
-        bubbleVisible = false
-        bubble.fadeOut()
+    private func togglePanel() { model.panelVisible ? hidePanel() : showPanel() }
+
+    private func showPanel() {
+        guard model.activeFace != nil, !model.adjusting else { return }
+        panelShowTimer?.invalidate(); panelShowTimer = nil
+        panelUnmountTimer?.invalidate(); panelUnmountTimer = nil
+        guard !model.panelVisible else { return }
+        if !model.panelMounted { model.panelRoute = .face; model.panelMounted = true }
+        cardPanel.orderFrontRegardless()
+        // One turn later, so the card exists in its hidden state and has somewhere to spring from.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.model.hovering, self.model.panelMounted else { return }
+            self.model.panelVisible = true
+            self.pointerMoved()
+        }
     }
 
-    /// The bubble's button (or ⏎): enter a group, or run the face's action.
-    private func activateFace() {
-        guard let face = model.activeFace else { return }
-        if face.isGroup { hideBubble(); enterGroup(); return }
+    private func hidePanel() {
+        panelShowTimer?.invalidate(); panelShowTimer = nil
+        cardPanel.ignoresMouseEvents = true
+        guard model.panelMounted else { return }
+        model.panelVisible = false
+        panelUnmountTimer?.invalidate()
+        panelUnmountTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, !self.model.panelVisible else { return }
+                self.model.panelMounted = false
+                self.cardPanel.orderOut(nil)
+            }
+        }
+    }
+
+    /// The card's button (or ⏎).
+    private func activate(_ face: FaceData) {
         guard let action = face.action else { return }
-        hideBubble()
         store.run(action)
-        // A face's own state usually changes right after its action (timer started, track paused…).
+        // A face's own state usually changes right after its action (timer started, meeting joined…).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.store.refresh(face.id) }
     }
 
-    // MARK: Overlays (bubble, pills)
+    // MARK: Knob pill
 
     private func layoutOverlays() {
         guard let frame = screen?.frame else { return }
-        let inset = BubbleMetrics.trailingInset
-        let centerY = panel.frame.midY
-
-        if bubbleVisible, let face = model.activeFace {
-            bubble.show(BubbleView(face: face, onAction: { [weak self] in self?.activateFace() }), interactive: true)
-            let size = bubble.fittingSize
-            var y = centerY - size.height / 2
-            y = max(frame.minY + 8, min(frame.maxY - 8 - size.height, y))
-            bubble.place(origin: NSPoint(x: frame.maxX - inset + BubbleMetrics.shadowPadding - size.width, y: y))
-        }
-
         if model.adjusting, let session = model.adjustSession, model.hovering {
-            adjustPill.show(PillView(style: .option(AdjustStepper.stepLabel(session.spec))))
+            adjustPill.show(KnobPill(text: AdjustStepper.stepLabel(session.spec)))
             let size = adjustPill.fittingSize
-            adjustPill.place(origin: NSPoint(x: frame.maxX - inset + BubbleMetrics.pillPadding - size.width, y: centerY - size.height / 2))
+            adjustPill.place(origin: NSPoint(x: frame.maxX - PanelMetrics.trailingInset + KnobPill.padding - size.width,
+                                             y: panel.frame.midY - size.height / 2))
             if !adjustPill.isVisible { adjustPill.fadeIn() }
         } else if adjustPill.isVisible { adjustPill.fadeOut() }
-
-        if model.nav.inGroup, model.hovering, let crumb = model.breadcrumb {
-            crumbPill.show(PillView(style: .breadcrumb(crumb)))
-            let size = crumbPill.fittingSize
-            crumbPill.place(origin: NSPoint(x: frame.maxX - inset + BubbleMetrics.pillPadding - size.width,
-                                            y: panel.frame.maxY - size.height - 6))
-            if !crumbPill.isVisible { crumbPill.fadeIn() }
-        } else if crumbPill.isVisible { crumbPill.fadeOut() }
     }
 
     // MARK: Context menu

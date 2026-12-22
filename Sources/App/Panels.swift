@@ -23,7 +23,7 @@ class EdgePanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// A panel that hosts one SwiftUI view and resizes to fit it (bubble, pills).
+/// A panel that hosts one SwiftUI view and resizes to fit it (the knob pill).
 @MainActor
 final class FloatingPanel {
     let panel = EdgePanel(size: NSSize(width: 10, height: 10))

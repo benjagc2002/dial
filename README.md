@@ -1,10 +1,10 @@
 # Dial
 
-A rotary knob that lives on the right edge of your Mac's screen. Every face is a piece of live information or a control — battery, your next meeting, a focus timer, anything a script can print — and you turn between them with a two-finger scroll. No Dock icon, no menu bar item, and it never steals focus.
+A rotary knob that lives on the right edge of your Mac's screen. Every face is a piece of live information or a control — battery, what is playing on Spotify or Apple Music, your next meeting, a focus timer, anything a script can print — and you turn between them with a two-finger scroll. No Dock icon, no menu bar item, and it never steals focus.
 
 Built with Swift 6 and SwiftUI. macOS 14+. No Electron, no third-party dependencies, no analytics.
 
-<p align="center"><img src="docs/dial.gif" width="420" alt="Dial: rotate, hold ⌥ to set a focus timer, enter a group, go back"></p>
+<p align="center"><img src="docs/dial.gif" width="420" alt="Dial: hold ⌥ to set a focus timer, rotate, open a group and one of its faces, control the music"></p>
 
 > **Status: v0.1.** Build from source for now (see [Install](#install)); there is no signed release yet.
 
@@ -15,24 +15,28 @@ The dial rests as a hairline nub on the bezel. Point at the edge and it springs 
 | You do | It does |
 | --- | --- |
 | Point at the edge | Springs open from the nub. Moving away closes it. |
-| Two-finger scroll / wheel | Rotates between faces, snaps with a spring, one haptic tick per detent. |
+| Two-finger scroll / wheel | Rotates between faces, snaps with a spring, one haptic tick per detent. The card follows. |
 | **⌥ + scroll** | The *knob*: adjusts the active face (minutes, volume…) instead of rotating — only for faces that declare `adjust`. A pill reads "⌥ adjusting · 5 min per step"; releasing ⌥ commits (the focus timer starts). |
-| Stop on a face, or click it | A bubble opens to the left with the face's details and an action button. |
-| Click the button (or ⏎) | Runs the face's `open`: a URL, an Apple Shortcut or a shell command. |
-| Click a *group* | Enters it (see below). Click the back chevron, press esc, scroll past the first/last child, or move the pointer away to go back. |
+| Move onto the dial, or turn it | A **card** opens beside it with everything about the active face, and its controls. |
+| Rest on another icon | The middle previews it; click to bring it to the pointer. |
+| Click the middle | Play / pause on the music face; opens or closes the card on the others. |
+| Click the card's button (or ⏎) | Runs the face's `open`: a URL, an Apple Shortcut or a shell command. |
+| Click a tile in a *group* | Shows that face's details in the same card; `‹ Group` (or esc) goes back. |
 | Right-click | Refresh, Edit config…, Open faces folder, Reload, Vertical position, Quit. |
 
 A face with `alert: true` shows a breathing dot on its icon; a group shows a dot if any child alerts. Reduce Motion is respected everywhere.
 
-| The knob | A bubble with an action | A group |
+| Music | A group | One of its faces |
 | :---: | :---: | :---: |
-| <img src="docs/knob.png" width="230" alt="Hold ⌥ and scroll to set the focus minutes"> | <img src="docs/bubble.png" width="230" alt="Bubble with details and a Join button"> | <img src="docs/group.png" width="230" alt="System group: one ring segment per child, a dot for the alert"> |
+| <img src="docs/music.png" width="260" alt="Cover, scrub bar, transport, volume and a Spotify / Apple Music switch"> | <img src="docs/group.png" width="260" alt="System group: a tile per face with its value and a bar"> | <img src="docs/group-detail.png" width="260" alt="Battery details, with a way back to System"> |
+
+### Music
+
+Cover, title, a bar you can scrub, previous / play / next, shuffle, repeat and volume, for **Spotify** and **Apple Music**. With both installed a switch chooses which one you are driving; otherwise the dial follows whoever is playing. The volume is the player's own, not the Mac's. Dial listens to the players' own announcements, so a new song shows up at once.
 
 ### Groups
 
-A group is one face at the root that holds up to a handful of child faces, so the root can stay small (aim for six or fewer). Its icon sits on the arc; its ring has **one segment per child**, coloured by that child's state (normal / alert / unavailable); its value is the child count, or "N alerts". Entering a group animates the arc to the children and puts a back chevron at the top. The breadcrumb pill shows where you are:
-
-<p align="center"><img src="docs/group-inside.png" width="260" alt="Inside the System group, on the Battery face"></p>
+A group is one face at the root that holds up to a handful of child faces, so the root can stay small (aim for six or fewer). Its icon sits on the arc; its ring has **one segment per child**, coloured by that child's state (normal / alert / unavailable); its value is the child count, or "N alerts". Its card has a tile per child — icon, value, bar — so you see all of them without opening anything; click one for its details.
 
 v0.1 supports one level: groups cannot contain groups.
 
@@ -80,9 +84,9 @@ Dial is intentionally **not sandboxed**: it runs your plugin scripts and reads `
 
 | id | Shows | ⌥ + scroll | Action |
 | --- | --- | --- | --- |
-| `focus` | Focus timer countdown | minutes, 5…90 in steps of 5; releasing ⌥ starts it | Stop timer |
+| `focus` | Focus timer countdown | minutes, 5…90 in steps of 5; releasing ⌥ starts it | 15 / 25 / 45 / 60 / 90 min presets, Stop timer |
 | `meeting` | Countdown to your next calendar event (EventKit) | — | Join the Meet / Zoom / Teams link found in the event, or open Calendar |
-| `music` | Music or Spotify: what is playing | system volume | Play / pause |
+| `music` | Song and artist, with the cover and full controls | the player's volume | Play / pause (click the middle) |
 | `battery` | Percentage and time left (IOKit) | — | Battery settings |
 | `cpu` | CPU load | — | Activity Monitor |
 | `memory` | Memory in use | — | Activity Monitor |
@@ -115,15 +119,15 @@ JSON
 | `caption` | string | Small label under it. |
 | `ring` | 0…1 | Progress ring around the icon. |
 | `icon` | string | An [SF Symbol](https://developer.apple.com/sf-symbols/) name (unknown names fall back to a dashed circle). |
-| `iconImage` | string | Your own icon: a `.png` or `.pdf` (absolute, `~/…`, or relative to the faces folder). Drawn as a template, tinted with the face colour like an SF Symbol, on the rim, in the ring and in the bubble. Use black on transparent; if it cannot be loaded, `icon` is used. |
+| `iconImage` | string | Your own icon: a `.png` or `.pdf` (absolute, `~/…`, or relative to the faces folder). Drawn as a template, tinted with the face colour like an SF Symbol, on the rim, in the ring and in the card. Use black on transparent; if it cannot be loaded, `icon` is used. |
 | `color` | `"#rrggbb"` | Accent colour of the face. |
 | `alert` | bool | Shows the attention dot (and marks its group). |
-| `detail` | `[{label, value}]` | Rows in the bubble. |
-| `open` | string | What the bubble's button does: an `https://…` URL (a bare `github.com/pulls` gets `https://`), `shortcut://<name>` (runs an Apple Shortcut), `cmd:<shell command>`, or `dial://<action>`. |
-| `adjust` | `{value, min, max, step, unit}` | Makes the face adjustable with ⌥ + scroll. |
-| `title`, `subtitle`, `openLabel` | string | Optional: the bubble's headline and muted line, and the button text. |
+| `detail` | `[{label, value}]` | Rows in the card. A value that starts with a percentage (`"82% left · resets in 1h"`) gets a bar, and what follows the `·` becomes a quiet note. |
+| `open` | string | What the card's button does: an `https://…` URL (a bare `github.com/pulls` gets `https://`), `shortcut://<name>` (runs an Apple Shortcut), `cmd:<shell command>`, or `dial://<action>`. |
+| `adjust` | `{value, min, max, step, unit}` | Makes the face adjustable: ⌥ + scroll, and a slider in the card. |
+| `title`, `subtitle`, `openLabel` | string | Optional: the card's headline and muted line, and the button text. |
 
-**Adjusting.** If a plugin declares `adjust`, releasing ⌥ re-runs the script with `DIAL_ADJUST=<new value>` in its environment, then refreshes it:
+**Adjusting.** If a plugin declares `adjust`, releasing ⌥ (or the slider) re-runs the script with `DIAL_ADJUST=<new value>` in its environment, then refreshes it:
 
 ```sh
 if [ -n "$DIAL_ADJUST" ]; then
@@ -132,7 +136,7 @@ fi
 ```
 
 **Environment**: `DIAL_FACE_ID` (the id from the file name) and `DIAL_APPEARANCE` (`dark` — the dial is always black). `PATH` includes `/opt/homebrew/bin` and `/usr/local/bin`.
-**Limits**: 20 s timeout; stderr is logged (Console, subsystem `io.github.benjagc2002.dial`); invalid JSON, a non-zero exit or a missing `+x` shows the face as "—" and puts the reason in its bubble.
+**Limits**: 20 s timeout; stderr is logged (Console, subsystem `io.github.benjagc2002.dial`); invalid JSON, a non-zero exit or a missing `+x` shows the face as "—" and puts the reason in its card.
 
 Ready-made examples are in [`examples/faces/`](examples/faces): `hello` (no dependencies), `github-prs` and `ci-status` (need the GitHub CLI), and `weather` (wttr.in). Copy one, `chmod +x`, and add it to `dial.json`.
 
@@ -140,29 +144,30 @@ To check a setup without drawing anything, run `Dial.app/Contents/MacOS/Dial -di
 
 ## `dial://` URLs
 
-`open -g dial://refresh` refreshes every face. `dial://reload`, `dial://focus/start`, `dial://focus/stop` and `dial://music/playpause` also work, so Shortcuts, Raycast or a script can drive the dial.
+`open -g dial://refresh` refreshes every face. `dial://reload`, `dial://focus/start`, `dial://focus/stop`, `dial://music/playpause`, `dial://music/next` and `dial://music/previous` also work. `dial://show/music` opens the dial on that face for a few seconds: Shortcuts, Raycast a keyboard shortcut or a script can drive the dial.
 
 ## Keyboard
 
-⏎ (run the bubble's action / enter the group) and esc (leave the group / close the bubble) are read through a global key monitor, which macOS only delivers if you grant Dial **Accessibility** access. Everything works without it using the pointer.
+⏎ (run the card's action) and esc (back to the group / close the card) are read through a global key monitor, which macOS only delivers if you grant Dial **Accessibility** access. Everything works without it using the pointer.
 
 ## Privacy
 
-- Dial itself makes **no network requests** and collects nothing. Calendar events, the now-playing track and system stats stay on your Mac.
-- The only network traffic is whatever **your plugins** do (the bundled `github-prs`, `ci-status` and `weather` examples call GitHub and wttr.in; each says so in its header).
+- Dial collects nothing. Calendar events, the now-playing track and system stats stay on your Mac.
+- Dial makes **one kind of network request**: with Spotify, it downloads the cover of the song from Spotify's own image servers (`scdn.co`, `spotifycdn.com`, https only) and keeps the last 40 in `~/Library/Caches`. No account, no API key. Apple Music covers come from the app itself.
+- Everything else on the network is whatever **your plugins** do (the bundled `github-prs`, `ci-status` and `weather` examples call GitHub and wttr.in; each says so in its header).
 - Plugins run with your user's permissions and are never sandboxed: only install scripts you have read.
 
 ## Development
 
 ```
 Sources/Core   pure logic, unit-tested: geometry, rotation, config and plugin parsing, group summary,
-               adjust stepping, the enter/back navigation state machine, built-in maths
-Sources/UI     SwiftUI: dial surface, rim glyphs, readout, knob scale, bubble, pills
+               adjust stepping, carousel position, music scripts and parsing, built-in maths
+Sources/UI     SwiftUI: dial surface, rim glyphs, readout, knob scale, the card and its music player
 Sources/App    AppKit panels, pointer and scroll handling, face store, built-in faces, plugin runner
 examples/      sample plugins           docs/mockups   the original design mockups
 ```
 
-`Dial.app/Contents/MacOS/Dial -snapshot <dir>` renders every scene offscreen with demo data (add `-frames` for the animation frames); `tools/make-gif.sh` turns them into `docs/dial.gif`. See [DESIGN.md](DESIGN.md) for the full v0.1 design and its non-goals (nested groups, a plugin gallery, xbar compatibility and a settings UI come later).
+`Dial.app/Contents/MacOS/Dial -snapshot <dir>` renders every scene offscreen with demo data (add `-frames` for the animation frames); `tools/make-gif.sh` turns them into `docs/dial.gif`. See [DESIGN.md](DESIGN.md) for the full design and its non-goals (nested groups, a plugin gallery, xbar compatibility and a settings UI come later).
 
 ## License
 

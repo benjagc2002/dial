@@ -11,7 +11,7 @@ final class GroupTests: XCTestCase {
     func testQuietGroupShowsChildCount() {
         let g = GroupSummary.make(spec, children: (0..<4).map { face("f\($0)") })
         XCTAssertEqual(g.value, "4")
-        XCTAssertEqual(g.caption, "System ›")
+        XCTAssertEqual(g.caption, "System")
         XCTAssertFalse(g.alert)
         XCTAssertEqual(g.group?.segments, [.normal, .normal, .normal, .normal])
         XCTAssertEqual(g.colorHex, FaceColors.group)
@@ -52,9 +52,9 @@ final class GroupTests: XCTestCase {
         XCTAssertEqual(root[0].name, "Focus")                       // built-in placeholder
         XCTAssertEqual(root[1].name, "Ci")                           // plugin placeholder
         XCTAssertEqual(root[2].value, "1 alert")                     // group sees the child's alert
-        XCTAssertEqual(tree.groupFaces(at: 2, data: data).count, 4)
-        XCTAssertTrue(tree.groupFaces(at: 0, data: data).isEmpty)
-        XCTAssertEqual(tree.shapes, [.leaf, .leaf, .group(children: 4)])
+        XCTAssertEqual(tree.children(of: spec, data: data).map(\.id), spec.faces)
+        XCTAssertEqual(tree.groupSpec(at: 2), spec)
+        XCTAssertNil(tree.groupSpec(at: 0))
     }
 
     func testUnknownIDExplainsItself() {
